@@ -16,3 +16,5 @@
 ^\.lintr$
 ^\.claude$
 ^research$
+^\.pre-commit-config\.yaml$
+^\.gitleaks\.toml$
