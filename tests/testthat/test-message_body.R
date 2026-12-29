@@ -220,10 +220,15 @@ test_that("a version that cannot be read is named, and the other is whole", {
   out <- body_of("multipart/alternative", parts = list(part("text/plain", id = "a1"), part("text/html", "<p>whole</p>")))
   expect_equal(out, list(text = "whole", note = "the plain version could not be read, so this is the formatted one"))
 
-  deep <- strrep("<b>", 3000)
-  out <- body_of("multipart/alternative", parts = list(part("text/plain", "whole"), part("text/html", deep)))
-  expect_equal(out$text, "whole")
-  expect_match(body_of("text/html", deep)$note, "its HTML could not be read")
+  # Some versions of the parser stop at a depth, and others read it all
+  out <- body_of("text/html", paste0("<p>start</p>", strrep("<div>", 3000), "deep"))
+  if (nzchar(out$text)) expect_equal(out, list(text = "start\ndeep", note = "")) else {
+    expect_match(out$note, "its HTML could not be read")
+  }
+  local_mocked_bindings(html_text = function(...) stop("too deep"), .package = "mc")
+  out <- body_of("multipart/alternative", parts = list(part("text/plain", "whole"), part("text/html", "<p>x</p>")))
+  expect_equal(out, list(text = "whole", note = "the formatted version could not be read, so the two were not compared"))
+  expect_match(body_of("text/html", "<p>x</p>")$note, "its HTML could not be read")
 })
 
 test_that("a text part with a file name is left out, and the note says so", {
