@@ -286,7 +286,6 @@ test_that("run_scheduled_send round-trips args, logs heartbeats, cleans up", {
 })
 
 test_that("run_scheduled_send logs FAILED on mc_send error", {
-  kept <- NULL
   log_calls <- list()
   notify_calls <- list()
   local_mocked_bindings(
@@ -298,7 +297,7 @@ test_that("run_scheduled_send logs FAILED on mc_send error", {
     send_notify = function(title, body) {
       notify_calls[[length(notify_calls) + 1]] <<- list(title = title)
     },
-    cleanup_scheduled_send = function(args_json_path, keep_args = FALSE) kept <<- keep_args,
+    cleanup_scheduled_send = function(...) NULL,
     .package = "mc"
   )
 
@@ -308,7 +307,8 @@ test_that("run_scheduled_send logs FAILED on mc_send error", {
          from = "f@x.com", html = "<p>x</p>"),
     Sys.time(), args_path
   )
-  withr::defer(unlink(args_path))
+  failed <- sub("json$", "failed", args_path)
+  withr::defer(unlink(c(args_path, failed)))
 
   expect_error(mc:::run_scheduled_send(args_path), "simulated failure")
 
@@ -316,7 +316,7 @@ test_that("run_scheduled_send logs FAILED on mc_send error", {
   expect_equal(statuses, c("STARTED", "FAILED"))
   expect_match(log_calls[[2]]$detail, "simulated failure")
   expect_equal(notify_calls[[1]]$title, "FAILED: fail test")
-  expect_true(kept)
+  expect_true(file.exists(failed))
 })
 
 test_that("cleanup_scheduled_send is idempotent and removes args JSON", {
@@ -493,7 +493,6 @@ run_with_target <- function(target_offset_secs, grace = NULL) {
     send_notify = function(title, body) NULL,
     cleanup_scheduled_send = function(args_json_path, keep_args = FALSE) {
       calls$cleanup <<- args_json_path
-      calls$kept <<- keep_args
     },
     .package = "mc",
     .env = parent.frame()
@@ -511,6 +510,7 @@ run_with_target <- function(target_offset_secs, grace = NULL) {
   withr::defer(unlink(path), envir = parent.frame())
   mc:::run_scheduled_send(path)
   calls$path <- path
+  calls$skipped <- file.exists(sub("json$", "skipped", path))
   calls
 }
 
@@ -519,7 +519,7 @@ test_that("run_scheduled_send skips a send fired past its grace period", {
   expect_length(calls$send, 0)
   expect_equal(calls$log, "SKIPPED")
   expect_equal(calls$cleanup, calls$path)
-  expect_true(calls$kept)
+  expect_true(calls$skipped)
 })
 
 test_that("run_scheduled_send sends within grace and strips the fire window", {
@@ -736,13 +736,40 @@ test_that("a send that fails keeps its file, and one that went does not", {
   s <- local_scheduled(send = function(...) stop("no network"))
   expect_error(s$fire(), "no network")
   expect_match(s$log()[2], "FAILED.*no network")
-  expect_true(file.exists(s$path))
+  expect_equal(list.files(dirname(s$path)), paste0(s$id, ".failed"))
 
   s <- local_scheduled()
   s$fire()
   expect_match(s$log(), "STARTED|SENT")
   expect_length(s$log(), 2)
-  expect_false(file.exists(s$path))
+  expect_length(list.files(dirname(s$path)), 0)
+})
+
+test_that("a send whose file cannot be renamed is reported and not sent", {
+  s <- local_scheduled(send = function(...) stop("must not send"))
+  local_mocked_bindings(move_scheduled = function(...) FALSE, .package = "mc")
+  expect_error(s$fire(), "Nothing was sent: could not rename")
+  expect_match(s$log(), "FAILED.*could not rename")
+  expect_true(file.exists(s$path))
+})
+
+test_that("a job that cannot be made leaves no file behind", {
+  withr::local_envvar(HOME = withr::local_tempdir())
+  local_mocked_bindings(
+    Sys.which = function(names) stats::setNames(paste0("/usr/bin/", names), names),
+    system2 = function(...) stop("no such command"),
+    .package = "base"
+  )
+  local_mocked_bindings(launchd_plist = function(...) stop("no clock"), .package = "mc")
+  scheduled <- file.path(Sys.getenv("HOME"), ".mc", "scheduled")
+  args <- list(to = "bob@x.com", subject = "s")
+  expect_error(mc:::schedule_at(Sys.time() + 300, args), "no such command")
+  expect_length(list.files(scheduled), 0)
+
+  local_mocked_bindings(launchd_plist = function(...) "<plist/>", .package = "mc")
+  expect_error(mc:::schedule_launchd(Sys.time() + 300, args), "no such command")
+  expect_length(list.files(scheduled), 0)
+  expect_length(list.files(file.path(Sys.getenv("HOME"), "Library", "LaunchAgents")), 0)
 })
 
 test_that("a warning from the send is in the log", {
@@ -789,11 +816,11 @@ test_that("a scheduler with an empty send_at stops the call", {
   )
 })
 
-test_that("each event is one line of the log, and ~/.mc is the owner's only", {
+test_that("each event is one line of the log, and ~/.mc has mode 0700", {
   skip_on_os("windows")
   home <- withr::local_tempdir()
   withr::local_envvar(HOME = home)
-  dir.create(file.path(home, ".mc"), mode = "0755") # as an earlier version made it
+  dir.create(file.path(home, ".mc"), mode = "0755")
   mc:::send_log("Site\nvisit", c("a@x.com\r\n", "b@x.com"), "FAILED", "one\n\ntwo")
   mc:::send_log("caf\xe9", "a@x.com", "SENT")
   expect_length(readLines(file.path(home, ".mc", "send_log.txt")), 2)

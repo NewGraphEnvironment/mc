@@ -177,12 +177,14 @@ auditable from the log alone:
 - `STARTED` at fire, just before the actual send
 - `SENT` / `SKIPPED` / `FAILED` at outcome, with any warning, such as a label
   that could not be applied
+- `CANCELLED` when `mc_unschedule()` removed it
 
-A `SCHEDULED` line with no follow-up `STARTED` means the bg process died
-before firing — the failure mode that the OS-native backends solve.
+A `SCHEDULED` line with none of the others after its time means the job never
+ran: with callr, its R process died before firing, the failure mode that the
+OS-native backends solve.
 
 `mc_scheduled()` lists the sends waiting with the operating system, and those
-whose time passed without a send. `mc_unschedule()` cancels one:
+that did not go out. `mc_unschedule()` cancels one:
 
 ```r
 mc_scheduled()

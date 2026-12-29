@@ -1,21 +1,21 @@
-put <- function(id, offset = 600, ...) {
+put <- function(id, offset = 600, ..., state = "json") {
   dir <- file.path(Sys.getenv("HOME"), ".mc", "scheduled")
   dir.create(dir, recursive = TRUE, showWarnings = FALSE)
-  path <- file.path(dir, paste0(id, ".json"))
+  path <- file.path(dir, paste0(id, ".", state))
   args <- utils::modifyList(list(to = "bob@x.com", subject = "Site visit", from = "me@x.com",
                                  html = "<p>x</p>"), list(...))
   mc:::write_scheduled_args(args, Sys.time() + offset, path)
   path
 }
 
-# Records each call to the job system. `pid` is what launchd says of the job.
-local_jobs <- function(sysname, pid = NULL, env = parent.frame()) {
+# Records each call to the job system
+local_jobs <- function(sysname, env = parent.frame()) {
   calls <- list()
   local_mocked_bindings(
     Sys.info = function() c(sysname = sysname),
     system2 = function(command, args, ...) {
       calls[[length(calls) + 1]] <<- c(command, args)
-      if (!is.null(pid)) paste0("\t\"PID\" = ", pid, ";") else ""
+      ""
     },
     .package = "base", .env = env
   )
@@ -44,6 +44,19 @@ test_that("mc_scheduled() lists each send, soonest first, and says what became o
   expect_equal(out$to, c("bob@x.com", "bob@x.com", "me@x.com", "a@x.com, b@x.com", NA))
   expect_s3_class(out$send_at, "POSIXct")
   expect_lt(abs(as.numeric(out$send_at[4]) - as.numeric(Sys.time() + 3600)), 5)
+})
+
+test_that("mc_scheduled() says at once that a send failed, was skipped or is going", {
+  withr::local_envvar(HOME = withr::local_tempdir())
+  put("20261229090000-a", -9000, state = "sending")
+  put("20261229090000-b", -5, state = "sending")
+  put("20261229090000-c", -4, state = "failed")
+  put("20261229090000-d", -3, state = "skipped")
+  expect_equal(mc_scheduled()$status, c("unfinished", "sending", "failed", "skipped"))
+  local_jobs("Linux")
+  for (id in c("a", "c", "d")) suppressMessages(mc_unschedule(paste0("20261229090000-", id)))
+  expect_equal(mc_scheduled()$id, "20261229090000-b")
+  expect_match(readLines(file.path(Sys.getenv("HOME"), ".mc", "send_log.txt"))[2], "was failed")
 })
 
 test_that("mc_unschedule() removes the send and its launchd job", {
@@ -78,15 +91,51 @@ test_that("mc_unschedule() removes an at job by its number", {
   expect_length(list.files(file.path(Sys.getenv("HOME"), ".mc", "scheduled")), 0)
 })
 
-test_that("a send in progress is not cancelled, and one waiting for its time is", {
+test_that("an at job on a Mac is removed by its number too", {
   withr::local_envvar(HOME = withr::local_tempdir())
-  local_jobs("Darwin", pid = 123)
-  path <- put("20261229090000-sending", -5)
+  writeLines("7", sub("json$", "at", put("20261229090000-abcd1234")))
+  calls <- local_jobs("Darwin")
+  suppressMessages(mc_unschedule("20261229090000-abcd1234"))
+  expect_equal(calls(), list(c("atrm", "7")))
+  expect_length(list.files(file.path(Sys.getenv("HOME"), ".mc", "scheduled")), 0)
+})
+
+test_that("a send in progress is not cancelled", {
+  withr::local_envvar(HOME = withr::local_tempdir())
+  local_jobs("Darwin")
+  path <- put("20261229090000-sending", -5, state = "sending")
   expect_error(mc_unschedule("20261229090000-sending"), "is being sent now")
   expect_true(file.exists(path))
-  path <- put("20261229090000-waiting", 30)
-  suppressMessages(mc_unschedule("20261229090000-waiting"))
-  expect_false(file.exists(path))
+
+  # It starts between the reading of the list and the cancelling
+  path <- put("20261229090000-starts", 1)
+  move <- mc:::move_scheduled
+  local_mocked_bindings(move_scheduled = function(p, state) {
+    file.rename(path, sub("json$", "sending", path))
+    move(p, state)
+  }, .package = "mc")
+  expect_error(mc_unschedule("20261229090000-starts"), "is being sent now")
+  expect_true(file.exists(sub("json$", "sending", path)))
+})
+
+test_that("a job that is waiting for its time sends nothing once cancelled", {
+  withr::local_envvar(HOME = withr::local_tempdir())
+  id <- "20261229090000-abcd1234"
+  path <- put(id, 30)
+  local_mocked_bindings(
+    gm_send_message = function(...) stop("must not send"), .package = "gmailr"
+  )
+  # The job system does not stop the job; it is cancelled during the wait
+  local_mocked_bindings(
+    Sys.sleep = function(time) suppressMessages(mc_unschedule(id)),
+    Sys.info = function() c(sysname = "Linux"),
+    .package = "base"
+  )
+  expect_no_error(mc:::run_scheduled_send(path))
+  log <- readLines(file.path(Sys.getenv("HOME"), ".mc", "send_log.txt"))
+  expect_length(log, 1)
+  expect_match(log, "CANCELLED")
+  expect_length(list.files(dirname(path)), 0)
 })
 
 test_that("mc_unschedule() takes only an id that mc_scheduled() lists", {

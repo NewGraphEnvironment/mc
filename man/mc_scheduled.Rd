@@ -13,11 +13,14 @@ A data frame, soonest first, with one row for each send:
 \item{\code{send_at}}{When it is due.}
 \item{\code{to}, \code{subject}}{Who it goes to and its subject. \code{to} is the
 sender for a copy to self.}
-\item{\code{status}}{\code{"waiting"}; \code{"overdue"} when its time has passed and it
-was not sent: it failed, came too late, or its job never ran, and
-\verb{~/.mc/send_log.txt} says which; or \code{"unreadable"} when its file
-cannot be read. An overdue send stays listed until \code{\link[=mc_unschedule]{mc_unschedule()}}
-removes it, and does not go out by itself.}
+\item{\code{status}}{\code{"waiting"}, or \code{"sending"} while it goes. Any other
+did not go out, or may not have, and does not go by itself:
+\code{"failed"}; \code{"skipped"}, when its job ran too late; \code{"overdue"}, when
+its time passed and its job never ran; \code{"unfinished"}, when its job
+started to send and stopped without a result, so look in Gmail's Sent;
+and \code{"unreadable"}, when its file cannot be read.
+\verb{~/.mc/send_log.txt} has the reason. It stays listed until
+\code{\link[=mc_unschedule]{mc_unschedule()}} removes it.}
 }
 }
 \description{

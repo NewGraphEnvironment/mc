@@ -120,6 +120,8 @@ schedule_launchd <- function(target_time, args) {
   # the system clock) leaves no orphaned args JSON behind.
   plist_xml <- launchd_plist(label, launchd_fire_time(target_time), rscript,
                              args_path, scheduled_dir)
+  taken <- FALSE
+  on.exit(if (!taken) unlink(c(plist_path, args_path)))
   write_scheduled_args(args, target_time, args_path)
   writeLines(plist_xml, plist_path)
 
@@ -128,8 +130,8 @@ schedule_launchd <- function(target_time, args) {
     stdout = TRUE, stderr = TRUE
   )
   # `launchctl load` exits 0 for a job it refuses, so ask for the job itself
-  if (!launchd_has(label)) {
-    unlink(c(plist_path, args_path))
+  taken <- launchd_has(label)
+  if (!taken) {
     stop("launchctl load failed: ", paste(res, collapse = " "),
          call. = FALSE)
   }
@@ -250,6 +252,8 @@ schedule_at <- function(target_time, args) {
     stop("Rscript not found on PATH - required by at backend.",
          call. = FALSE)
   }
+  taken <- FALSE
+  on.exit(if (!taken) unlink(args_path))
   write_scheduled_args(args, target_time, args_path)
 
   # at -t accepts: [[CC]YY]MMDDhhmm[.ss]
@@ -271,10 +275,10 @@ schedule_at <- function(target_time, args) {
   )
   status <- attr(res, "status")
   if (!is.null(status) && status != 0) {
-    unlink(args_path)
     stop("at command failed: ", paste(res, collapse = " "),
          call. = FALSE)
   }
+  taken <- TRUE
 
   # A stopped atd accepts the job and never runs it. Where pgrep exists, say
   # so now rather than at the missed send time.
@@ -314,8 +318,11 @@ schedule_at <- function(target_time, args) {
 #' Fire-time entry point for OS-native scheduled sends
 #'
 #' Reads the serialized args, sends through `fire_scheduled()` and cleans up.
-#' The args file is removed once the mail has gone and kept when it has not, so
-#' [mc_scheduled()] still lists it.
+#' The args file's extension says how far the send has come, for
+#' [mc_scheduled()]: `.json` until its time, `.sending` from then on, and
+#' `.failed` or `.skipped` when the mail did not go. It is removed once the mail
+#' has gone. [mc_unschedule()] renames the same file, so only one of the two
+#' gets it, and a send that finds it gone stops there.
 #'
 #' @param args_json_path Path to the JSON file written by the backend at
 #'   schedule time (e.g. `~/.mc/scheduled/<uuid>.json`).
@@ -346,10 +353,33 @@ run_scheduled_send <- function(args_json_path) {
   args$.target_time <- NULL
   args$.grace_secs <- NULL
 
-  out <- fire_scheduled(args, as.POSIXct(target, origin = "1970-01-01"), grace)
-  cleanup_scheduled_send(args_json_path, keep_args = out$status != "SENT")
+  sending <- scheduled_file(args_json_path, "sending")
+  claim <- function() {
+    if (move_scheduled(args_json_path, "sending")) return(TRUE)
+    if (file.exists(args_json_path)) {
+      fail(paste("Nothing was sent: could not rename", args_json_path))
+    }
+    FALSE
+  }
+  out <- fire_scheduled(args, as.POSIXct(target, origin = "1970-01-01"), grace, claim)
+  if (out$status == "CANCELLED") return(invisible(NULL))
+  if (out$status == "SENT") unlink(sending) else move_scheduled(sending, tolower(out$status))
+  cleanup_scheduled_send(args_json_path)
   if (out$status == "FAILED") stop(out$detail, call. = FALSE)
   invisible(NULL)
+}
+
+
+#' The file of a scheduled send, by how far it has come (internal)
+#' @param path Its path, with any of the extensions `mc_scheduled()` reads.
+#' @noRd
+scheduled_file <- function(path, state) sub("[^.]*$", state, path)
+
+
+#' Rename it to a new state; `FALSE` when it is not there or cannot be renamed
+#' @noRd
+move_scheduled <- function(path, state) {
+  suppressWarnings(file.rename(path, scheduled_file(path, state)))
 }
 
 
@@ -363,10 +393,12 @@ run_scheduled_send <- function(args_json_path) {
 #' @param args Named list of [mc_send()] arguments.
 #' @param target POSIXct target time.
 #' @param grace Seconds past `target` after which the send is skipped.
-#' @return List: `status`, one of `"SENT"`, `"SKIPPED"`, `"FAILED"`, and
-#'   `detail`.
+#' @param claim Called once the wait is over. `FALSE` says the send was
+#'   cancelled, and nothing more happens.
+#' @return List: `status`, one of `"SENT"`, `"SKIPPED"`, `"FAILED"`,
+#'   `"CANCELLED"`, and `detail`.
 #' @noRd
-fire_scheduled <- function(args, target, grace) {
+fire_scheduled <- function(args, target, grace, claim = function() TRUE) {
   to <- scheduled_recipients(args)
   done <- function(status, detail = "", body = detail) {
     report_scheduled(status, args$subject, to, detail, body)
@@ -382,6 +414,7 @@ fire_scheduled <- function(args, target, grace) {
     Sys.sleep(-late)
     late <- as.numeric(difftime(Sys.time(), target, units = "secs"))
   }
+  if (!claim()) return(list(status = "CANCELLED", detail = ""))
   if (late > grace) {
     return(done("SKIPPED", paste0(
       "Scheduled send SKIPPED. Fired ", round(late / 60, 1),

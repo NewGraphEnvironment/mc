@@ -524,10 +524,10 @@ send_log <- function(subject, to, status, detail = "") {
 }
 
 
-#' mc's own folder, `~/.mc`, readable by its owner only
+#' mc's own folder, `~/.mc`, with mode 0700
 #'
-#' It holds the send log and, until each fires, the bodies of scheduled sends.
-#' The mode is set every time, so a folder made by an earlier version closes too.
+#' It holds the send log and the files of the scheduled sends. The mode is set
+#' on every call.
 #' @noRd
 mc_home <- function() {
   dir <- file.path(Sys.getenv("HOME"), ".mc")

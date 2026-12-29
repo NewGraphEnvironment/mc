@@ -17,7 +17,10 @@ than for being late.
 }
 \description{
 Reads the serialized args, sends through \code{fire_scheduled()} and cleans up.
-The args file is removed once the mail has gone and kept when it has not, so
-\code{\link[=mc_scheduled]{mc_scheduled()}} still lists it.
+The args file's extension says how far the send has come, for
+\code{\link[=mc_scheduled]{mc_scheduled()}}: \code{.json} until its time, \code{.sending} from then on, and
+\code{.failed} or \code{.skipped} when the mail did not go. It is removed once the mail
+has gone. \code{\link[=mc_unschedule]{mc_unschedule()}} renames the same file, so only one of the two
+gets it, and a send that finds it gone stops there.
 }
 \keyword{internal}

@@ -15,7 +15,7 @@ being sent at this moment.
 }
 \description{
 Removes a send that \code{\link[=mc_scheduled]{mc_scheduled()}} lists, so it does not go out: its job,
-and its file in \verb{~/.mc/scheduled}. Also clears away an overdue one.
+and its file in \verb{~/.mc/scheduled}. Also clears away one that did not go.
 }
 \examples{
 \dontrun{
