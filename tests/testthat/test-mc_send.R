@@ -121,7 +121,7 @@ test_that("mc_send to_self overrides to/cc/bcc/thread_id", {
     cc = "carol@example.com", bcc = "dave@example.com",
     thread_id = "abc123", to_self = TRUE
   )
-  expect_false(is.null(captured_msg))
+  expect_equal(captured_msg$header$To, "alice@example.com")
 })
 
 test_that("send_log writes to ~/.mc/send_log.txt", {
