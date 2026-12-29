@@ -390,9 +390,13 @@ test_that("a style that does nothing to an element does not hide its text", {
     "<span style='height:0;overflow:hidden'>seen</span>", "<a style='text-indent:-9999px'>seen</a>",
     "<b style='margin-top:-9999px'>seen</b>", "<i style='transform:scale(0)'>seen</i>",
     "<i style='clip-path:inset(100%)'>seen</i>", "<div style='display:inline;height:0;overflow:hidden'>seen</div>",
-    "<div style='display:table-cell;height:0;overflow:hidden'>seen</div>"
+    "<div style='display:table-cell;height:0;overflow:hidden'>seen</div>",
+    "<p style='font-size:-1px'>seen</p>", "<p style='clip:rect(0,0,0,0)'>seen</p>"
   )
   for (html in seen) expect_equal(body_of("text/html", html), list(text = "seen", note = ""), info = html)
+  # One style, on two kinds of element
+  out <- body_of("text/html", "<p style='height:0;overflow:hidden'>HID</p><b style='height:0;overflow:hidden'>seen</b>")
+  expect_equal(out, list(text = "seen", note = "hidden text was left out"))
   gone <- c(
     "<span style='display:block;height:0;overflow:hidden'>HID</span>",
     "<span style='display:inline-block;transform:scale(0)'>HID</span>",
@@ -423,6 +427,8 @@ test_that("what a version left aside holds and is not read is said", {
   file <- part("text/plain", "FILE", filename = "a.txt")
   expect_equal(alt(hi, mixed(page, file)), list(text = "Hi", note = "not read: a text part with a file name"))
   expect_equal(alt(hi, mixed(part("text/plain", " "), part("message/rfc822"))), list(text = "Hi", note = "not read: message/rfc822"))
+  expect_equal(alt(hi, part("message/rfc822"), part("multipart/encrypted"))$note, "")
+  expect_equal(alt(hi, file)$note, "not read: a text part with a file name")
   local_mocked_bindings(gm_attachment = function(...) stop("gone"), .package = "gmailr")
   expect_match(alt(hi, page, part("text/html", id = "a1"))$note, "formatted version could not be read")
   expect_equal(alt(mixed(part("text/plain", id = "a1"), file), page)$note,

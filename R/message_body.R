@@ -80,18 +80,16 @@ read_all <- function(read) {
 read_versions <- function(read, type) {
   filled <- vapply(read, function(x) has_text(x$text), NA)
   # A version of another kind, such as a calendar's, says nothing the text lacks
-  other_kind <- !filled & startsWith(type, "text/")
-  if (any(filled)) read[other_kind] <- lapply(read[other_kind], function(x) {
-    x$skipped <- character()
+  if (any(filled)) read <- Map(function(x, own) {
+    x$skipped <- setdiff(x$skipped, own)
     x
-  })
+  }, read, type)
   is_html <- vapply(read, function(x) x$html, NA)
   plain <- read_all(read[!is_html])
   page <- last_version(read[is_html])
   if (!has_text(plain$text)) {
     if (plain$unread && has_text(page$text)) {
-      plain$note <- c(plain$note[!startsWith(plain$note, "part of the text is missing")],
-                      "the plain version could not be read, so this is the formatted one")
+      plain$note <- "the plain version could not be read, so this is the formatted one"
     }
     page$note <- c(plain$note, page$note)
     page$skipped <- c(plain$skipped, page$skipped)
@@ -366,7 +364,6 @@ css_unescape <- function(style) {
   size <- pmax(attr(hex, "match.length"), 0L)
   size[1] <- 0L
   code <- strtoi(substr(piece, 1, size), 16L)
-  code[is.na(code) | code == 0 | code > 0x10ffff | (code >= 0xd800 & code <= 0xdfff)] <- 0x20L
   rest <- substring(piece, size + 1L)
   rest[size > 0] <- sub("^\\s", "", rest[size > 0], perl = TRUE)
   paste0(ifelse(size > 0, intToUtf8(code, multiple = TRUE), ""), rest, collapse = "")
@@ -418,7 +415,7 @@ style_hides <- function(style, kind = "block") {
   # Next to nothing: 1px or less, or less than a tenth of anything else
   tiny <- function(x) {
     n <- num(x)
-    !is.na(n) && (n < 0.1 || (n <= 1 && unit(x) %in% c("px", "pt")))
+    !is.na(n) && n >= 0 && (n < 0.1 || (n <= 1 && unit(x) %in% c("px", "pt")))
   }
   off_page <- function(x) {
     n <- num(x)
@@ -446,7 +443,7 @@ style_hides <- function(style, kind = "block") {
   gone <- get("display") == "none" || (!is.na(opacity) && opacity < 0.05) ||
     (clipped && any(box)) || (placed && any(away)) || any(moved) ||
     (kind != "inline" && grepl("scale[xy]?\\(\\s*0*\\.?0*\\s*[,)]", get("transform"))) ||
-    grepl("^rect\\((?:\\s*[01](?:px)?[,\\s]*){4}\\)", get("clip"), perl = TRUE) ||
+    (get("position") %in% c("absolute", "fixed") && grepl("^rect\\((?:\\s*[01](?:px)?[,\\s]*){4}\\)", get("clip"), perl = TRUE)) ||
     (kind != "inline" && grepl("^(?:inset\\(\\s*(?:[5-9][0-9]|100)(?:\\.[0-9]+)?%|circle\\(\\s*0)", get("clip-path"), perl = TRUE))
 
   size <- get("font-size")

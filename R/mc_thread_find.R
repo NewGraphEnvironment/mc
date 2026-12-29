@@ -270,10 +270,7 @@ strip_quoted <- function(text) {
   lines <- strsplit(text, "\n", fixed = TRUE)[[1]]
   keep <- !grepl("^>", lines)
   lines <- lines[keep]
-  while (length(lines) > 0 &&
-           grepl("^On .* wrote:$", trim_ends(lines[length(lines)]))) {
-    lines <- lines[-length(lines)]
-  }
+  lines <- lines[seq_len(max(0L, which(!grepl("^On .* wrote:$", trim_ends(lines)))))]
   trim_ends(paste(lines, collapse = "\n"))
 }
 
