@@ -23,7 +23,7 @@
 * Frontmatter may follow blank lines and may end the file. A header with fields and no closing `---`, or with other text above it, is an error.
 * Bytes in a markdown file that are not UTF-8 are read as Windows-1252, accents included.
 * `attachments: []`, `cc: []` and `bcc: []` in frontmatter mean none (#58).
-* A scheduled send is reported as scheduled only once the scheduler has it, and one set for the current minute goes out in the next.
+* A scheduled send is reported as scheduled only once the scheduler has it, and on macOS one set for the current minute goes out at the start of the next.
 * A log that cannot be written no longer stops a scheduled send, or marks one that went as failed.
 * No label is created when another name in the same call is empty or unknown.
 

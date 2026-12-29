@@ -441,7 +441,7 @@ fire_scheduled <- function(args, target, grace, claim = function() TRUE) {
     },
     error = function(e) conditionMessage(e)
   )
-  if (!is.null(failure)) return(done("FAILED", failure))
+  if (!is.null(failure)) return(done("FAILED", paste(c(failure, warned), collapse = "; ")))
   done("SENT", paste(warned, collapse = "; "),
        body = paste(c(paste0("To: ", paste(to, collapse = ", ")), warned), collapse = "; "))
 }

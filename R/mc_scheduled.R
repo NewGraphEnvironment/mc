@@ -87,17 +87,24 @@ mc_unschedule <- function(id) {
     stop("Could not cancel `", id, "`. mc_scheduled() says how it stands.", call. = FALSE)
   }
 
-  at_path <- scheduled_file(path, "at")
-  if (file.exists(at_path)) {
-    suppressWarnings(system2("atrm", readLines(at_path, n = 1), stdout = TRUE, stderr = TRUE))
-  } else if (Sys.info()[["sysname"]] == "Darwin" && launchd_has(scheduled_label(id))) {
-    suppressWarnings(system2("launchctl", c("remove", scheduled_label(id)),
-                             stdout = TRUE, stderr = TRUE))
-  }
   unlink(scheduled_file(path, "cancelled"))
-  cleanup_scheduled_send(path)
   log_event(row$subject, row$to, "CANCELLED",
             if (row$status == "waiting") "" else paste("was", row$status))
+
+  at_path <- scheduled_file(path, "at")
+  tryCatch(
+    if (file.exists(at_path)) {
+      suppressWarnings(system2("atrm", readLines(at_path, n = 1), stdout = TRUE, stderr = TRUE))
+    } else if (Sys.info()[["sysname"]] == "Darwin" && launchd_has(scheduled_label(id))) {
+      suppressWarnings(system2("launchctl", c("remove", scheduled_label(id)),
+                               stdout = TRUE, stderr = TRUE))
+    },
+    error = function(e) {
+      warning("The job of `", id, "` was not removed: ", conditionMessage(e),
+              ". It has nothing to send.", call. = FALSE)
+    }
+  )
+  cleanup_scheduled_send(path)
   message("Cancelled: ", row$subject, " (", id, ")")
   invisible(id)
 }

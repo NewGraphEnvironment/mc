@@ -100,6 +100,15 @@ test_that("an at job on a Mac is removed by its number too", {
   expect_length(list.files(file.path(Sys.getenv("HOME"), ".mc", "scheduled")), 0)
 })
 
+test_that("a send is cancelled when its job cannot be removed", {
+  withr::local_envvar(HOME = withr::local_tempdir())
+  writeLines("7", sub("json$", "at", put("20261229090000-abcd1234")))
+  local_mocked_bindings(system2 = function(...) stop("no such command"), .package = "base")
+  expect_warning(suppressMessages(mc_unschedule("20261229090000-abcd1234")), "It has nothing to send")
+  expect_length(list.files(file.path(Sys.getenv("HOME"), ".mc", "scheduled")), 0)
+  expect_match(readLines(file.path(Sys.getenv("HOME"), ".mc", "send_log.txt")), "CANCELLED")
+})
+
 test_that("a send in progress is not cancelled", {
   withr::local_envvar(HOME = withr::local_tempdir())
   local_jobs("Darwin")

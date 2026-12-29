@@ -745,6 +745,15 @@ test_that("a send that fails keeps its file, and one that went does not", {
   expect_length(list.files(dirname(s$path)), 0)
 })
 
+test_that("a send that fails has its warnings in the log too", {
+  s <- local_scheduled(send = function(...) {
+    warning("token not refreshed")
+    stop("401")
+  })
+  expect_error(s$fire(), "401")
+  expect_match(s$log()[2], "FAILED.*401; token not refreshed")
+})
+
 test_that("a send whose file cannot be renamed is reported and not sent", {
   s <- local_scheduled(send = function(...) stop("must not send"))
   local_mocked_bindings(move_scheduled = function(...) FALSE, .package = "mc")
