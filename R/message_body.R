@@ -32,12 +32,13 @@ read_part <- function(part, msg_id, top = FALSE) {
   type <- tolower(part$mimeType %||% "")
   is_text <- type %in% c("text/plain", "text/html")
   marked <- grepl("^\\s*attachment", part_header(part, "Content-Disposition"), ignore.case = TRUE)
-  if (type == "message/rfc822" || marked) return(read_nothing())
+  if (marked) return(read_nothing())
   if (!top && nzchar(part$filename %||% "")) {
     return(read_nothing(if (is_text) "a text part with a file name was not read"))
   }
 
   if (is_text) return(read_text(part, msg_id, html = type == "text/html"))
+  # An attached message is a `message/rfc822`, not a multipart
   if (!startsWith(type, "multipart/")) return(read_nothing())
   read <- lapply(part$parts, read_part, msg_id = msg_id)
   if (type == "multipart/alternative") read_versions(read) else read_all(read)
