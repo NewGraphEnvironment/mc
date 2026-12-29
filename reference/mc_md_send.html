@@ -15,7 +15,7 @@ subject, body, and recipients across a paired .R script."><meta property="og:ima
 
     <a class="navbar-brand me-2" href="../index.html">mc</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.5.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.5.1.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -67,8 +67,10 @@ subject, body, and recipients across a paired <code>.R</code> script.</p>
 
 <dt id="arg-to-self">to_self<a class="anchor" aria-label="anchor" href="#arg-to-self"></a></dt>
 <dd><p>Logical. If <code>TRUE</code>, address the message to the sender and
-drop <code>cc</code>, <code>bcc</code> and <code>thread_id</code>, so it reaches nobody else. Default
-<code>FALSE</code>. Caps the recipients; does not stop the send.</p></dd>
+drop <code>cc</code>, <code>bcc</code> and <code>thread_id</code>, so it reaches nobody else. The sender
+is the configured one (<code>getOption("mc.from")</code> or <code>MC_FROM</code>), or <code>from</code> in
+<code>override</code>, never the file's <code>from</code>. Default <code>FALSE</code>. Caps the
+recipients; does not stop the send.</p></dd>
 
 
 <dt id="arg-override">override<a class="anchor" aria-label="anchor" href="#arg-override"></a></dt>
@@ -86,6 +88,20 @@ at call time (e.g. <code>list(subject = "New subject")</code>). Overrides merge
     <p>Sends. To produce a Gmail draft for review instead, use <code><a href="mc_md_draft.html">mc_md_draft()</a></code>.</p>
 <p>Required frontmatter fields: <code>to</code>, <code>subject</code>. Missing either triggers an
 error that names the file.</p>
+<p>A file may set <code>to</code>, <code>subject</code>, <code>cc</code>, <code>bcc</code>, <code>from</code>, <code>thread_id</code>,
+<code>attachments</code>, <code>inline_images</code>, <code>labels</code> and <code>sig</code>, and <code>draft_id</code>, which
+only <code><a href="mc_md_draft.html">mc_md_draft()</a></code> uses. <code>labels</code> takes your own labels, not Gmail's
+(<code>TRASH</code>, <code>INBOX</code>). In <code>cc</code>, <code>bcc</code>, <code>attachments</code>, <code>inline_images</code> and
+<code>labels</code> an empty list (<code>attachments: []</code>) is the same as leaving the field
+out.</p>
+<p><code>to_self</code>, <code>send_at</code>, <code>scheduler</code>, <code>labels_create</code>, <code>html</code> and <code>sig_path</code>
+are for the caller to decide, so a file that sets one stops the call. Pass
+them in the call. The old names <code>draft</code> and <code>test</code> stop it too: use
+<code><a href="mc_md_draft.html">mc_md_draft()</a></code> and <code>to_self</code>. Any other field, such as <code>status</code>, is ignored.</p>
+<p>The header starts at the first line that is not blank and ends at the next
+<code>---</code> line. One that is never closed, or has other text above it, is an
+error.</p>
+<p>The files in the message, and any <code>cc</code> and <code>bcc</code>, are printed before it goes.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

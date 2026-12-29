@@ -16,15 +16,15 @@ Source:
 Irvine A (2026). *mc: Mail Composer - Email Composition and Delivery*.
 New Graph Environment Ltd.
 [doi:10.5281/zenodo.23524725](https://doi.org/10.5281/zenodo.23524725).
-Version 0.5.1, <https://github.com/NewGraphEnvironment/mc>.
+Version 0.5.1.9000, <https://github.com/NewGraphEnvironment/mc>.
 
     @Manual{mc,
       title = {mc: Mail Composer - Email Composition and Delivery},
       author = {Allan Irvine},
       organization = {New Graph Environment Ltd.},
       year = {2026},
-      version = {0.5.1},
-      note = {Version 0.5.1},
+      version = {0.5.1.9000},
+      note = {Version 0.5.1.9000},
       url = {https://github.com/NewGraphEnvironment/mc},
       doi = {10.5281/zenodo.23524725},
     }

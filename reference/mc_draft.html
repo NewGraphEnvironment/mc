@@ -9,7 +9,7 @@ deliver a message, call mc_send()."><meta property="og:image" content="https://n
 
     <a class="navbar-brand me-2" href="../index.html">mc</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.5.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.5.1.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -149,8 +149,9 @@ files when it fires, as for <code>attachments</code>.</p></dd>
 
 
 <dt id="arg-labels">labels<a class="anchor" aria-label="anchor" href="#arg-labels"></a></dt>
-<dd><p>Optional character vector of Gmail label names to apply
-to the resulting thread. Applied via <code><a href="mc_thread_modify.html">mc_thread_modify()</a></code> after a
+<dd><p>Optional character vector of your own Gmail label names to
+apply to the resulting thread. Gmail's own (<code>TRASH</code>, <code>INBOX</code>) are an
+error; use <code><a href="mc_thread_modify.html">mc_thread_modify()</a></code> for those. Applied via <code><a href="mc_thread_modify.html">mc_thread_modify()</a></code> after a
 successful send.</p></dd>
 
 

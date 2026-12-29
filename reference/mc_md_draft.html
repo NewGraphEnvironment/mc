@@ -11,7 +11,7 @@ frontmatter at the top of a markdown draft and dispatches to mc_draft()."><meta 
 
     <a class="navbar-brand me-2" href="../index.html">mc</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.5.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.5.1.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -61,8 +61,10 @@ frontmatter at the top of a markdown draft and dispatches to <code><a href="mc_d
 
 <dt id="arg-to-self">to_self<a class="anchor" aria-label="anchor" href="#arg-to-self"></a></dt>
 <dd><p>Logical. If <code>TRUE</code>, address the message to the sender and
-drop <code>cc</code>, <code>bcc</code> and <code>thread_id</code>, so it reaches nobody else. Default
-<code>FALSE</code>. Caps the recipients; does not stop the send.</p></dd>
+drop <code>cc</code>, <code>bcc</code> and <code>thread_id</code>, so it reaches nobody else. The sender
+is the configured one (<code>getOption("mc.from")</code> or <code>MC_FROM</code>), or <code>from</code> in
+<code>override</code>, never the file's <code>from</code>. Default <code>FALSE</code>. Caps the
+recipients; does not stop the send.</p></dd>
 
 
 <dt id="arg-override">override<a class="anchor" aria-label="anchor" href="#arg-override"></a></dt>
@@ -80,13 +82,14 @@ at call time (e.g. <code>list(subject = "New subject")</code>). Overrides merge
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Drafts only. Nothing passed here sends — use <code><a href="mc_md_send.html">mc_md_send()</a></code> to deliver.</p>
 <p>Required frontmatter fields: <code>to</code>, <code>subject</code>. Missing either triggers an
-error that names the file.</p>
+error that names the file. <code><a href="mc_md_send.html">mc_md_send()</a></code> lists every field a file may set.</p>
 <p>The file keeps track of its own draft. When a draft is created, its id is
 written into the frontmatter as <code>draft_id:</code> (that one line is added or
 changed; the rest of the file is left as it was). Running the same file
 again replaces that draft in place, and only that draft. If the draft has
 since been sent or deleted, a new one is created and its id written in.
-Delete the <code>draft_id:</code> line to start a fresh draft. Replacing overwrites
+Delete the <code>draft_id:</code> line, or pass <code>override = list(draft_id = NULL)</code>, to
+start a fresh draft. Replacing overwrites
 the draft as it stands in Gmail, including any edits made there.</p>
 <p>With <code>to_self = TRUE</code> the draft is a separate test copy: the file's
 <code>draft_id</code> is not used and the copy's id is not recorded, so the tracked

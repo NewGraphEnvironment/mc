@@ -44,9 +44,9 @@ The file path, invisibly.
 ## Details
 
 Accepts either a raw HTML string or a path to a `.md` draft. When a
-`.md` path is passed, the frontmatter envelope (To / Cc / Subject /
-Thread / Attachments) is rendered above the body so recipient or subject
-mistakes are visible too.
+`.md` path is passed, the frontmatter envelope (From / To / Cc / Subject
+/ Thread / Attachments / Labels / Draft) is rendered above the body so
+recipient or subject mistakes are visible too.
 
 ## Examples
 

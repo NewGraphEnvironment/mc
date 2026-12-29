@@ -118,8 +118,10 @@ mc_draft(
 
 - labels:
 
-  Optional character vector of Gmail label names to apply to the
-  resulting thread. Applied via
+  Optional character vector of your own Gmail label names to apply to
+  the resulting thread. Gmail's own (`TRASH`, `INBOX`) are an error; use
+  [`mc_thread_modify()`](https://newgraphenvironment.github.io/mc/reference/mc_thread_modify.md)
+  for those. Applied via
   [`mc_thread_modify()`](https://newgraphenvironment.github.io/mc/reference/mc_thread_modify.md)
   after a successful send.
 

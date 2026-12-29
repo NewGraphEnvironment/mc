@@ -1,5 +1,50 @@
 # Changelog
 
+## mc 0.5.1.9000
+
+### Behaviour change
+
+- **A markdown file sets message fields, not options.**
+  [`mc_md_draft()`](https://newgraphenvironment.github.io/mc/reference/mc_md_draft.md)
+  and
+  [`mc_md_send()`](https://newgraphenvironment.github.io/mc/reference/mc_md_send.md)
+  stop on `to_self`, `send_at`, `scheduler`, `labels_create`, `html` and
+  `sig_path` in a file, which were ignored before (`sig_path` was read).
+  Pass them in the call. They stop on the old names `draft` and `test`
+  too: use
+  [`mc_md_draft()`](https://newgraphenvironment.github.io/mc/reference/mc_md_draft.md)
+  and `to_self`.
+  [`?mc_md_send`](https://newgraphenvironment.github.io/mc/reference/mc_md_send.md)
+  lists the fields a file may set.
+- `to_self = TRUE` uses the configured sender, or `from` in `override`,
+  not the file’s `from`.
+- `labels` takes user labels only. For `TRASH`, `INBOX` and the like,
+  use
+  [`mc_thread_modify()`](https://newgraphenvironment.github.io/mc/reference/mc_thread_modify.md).
+- An empty address, an empty `thread_id` and a line break in an address
+  or the subject are errors, and so is an empty `to_self`, `from` or
+  `send_at` in `override`.
+
+### New
+
+- The preview shows From, Labels and Draft, and leaves the signature out
+  when the file says `sig: false`.
+- The files in a message, and its `cc` and `bcc`, are printed before it
+  goes.
+- `mc_md_draft(override = list(draft_id = NULL))` makes a new draft from
+  a file that already has one.
+
+### Fixes
+
+- Frontmatter may follow blank lines and may end the file. A header with
+  fields and no closing `---`, or with other text above it, is an error.
+- Bytes in a markdown file that are not UTF-8 are read as Windows-1252,
+  accents included.
+- `attachments: []`, `cc: []` and `bcc: []` in frontmatter mean none
+  ([\#58](https://github.com/NewGraphEnvironment/mc/issues/58)).
+- No label is created when another name in the same call is empty or
+  unknown.
+
 ## mc 0.5.1
 
 ### Fixes

@@ -20,8 +20,10 @@ mc_md_draft(path, to_self = FALSE, override = list())
 - to_self:
 
   Logical. If `TRUE`, address the message to the sender and drop `cc`,
-  `bcc` and `thread_id`, so it reaches nobody else. Default `FALSE`.
-  Caps the recipients; does not stop the send.
+  `bcc` and `thread_id`, so it reaches nobody else. The sender is the
+  configured one (`getOption("mc.from")` or `MC_FROM`), or `from` in
+  `override`, never the file's `from`. Default `FALSE`. Caps the
+  recipients; does not stop the send.
 
 - override:
 
@@ -43,15 +45,18 @@ to deliver.
 
 Required frontmatter fields: `to`, `subject`. Missing either triggers an
 error that names the file.
+[`mc_md_send()`](https://newgraphenvironment.github.io/mc/reference/mc_md_send.md)
+lists every field a file may set.
 
 The file keeps track of its own draft. When a draft is created, its id
 is written into the frontmatter as `draft_id:` (that one line is added
 or changed; the rest of the file is left as it was). Running the same
 file again replaces that draft in place, and only that draft. If the
 draft has since been sent or deleted, a new one is created and its id
-written in. Delete the `draft_id:` line to start a fresh draft.
-Replacing overwrites the draft as it stands in Gmail, including any
-edits made there.
+written in. Delete the `draft_id:` line, or pass
+`override = list(draft_id = NULL)`, to start a fresh draft. Replacing
+overwrites the draft as it stands in Gmail, including any edits made
+there.
 
 With `to_self = TRUE` the draft is a separate test copy: the file's
 `draft_id` is not used and the copy's id is not recorded, so the tracked

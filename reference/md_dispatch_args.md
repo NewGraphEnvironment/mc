@@ -20,8 +20,10 @@ md_dispatch_args(path, to_self = FALSE, override = list())
 - to_self:
 
   Logical. If `TRUE`, address the message to the sender and drop `cc`,
-  `bcc` and `thread_id`, so it reaches nobody else. Default `FALSE`.
-  Caps the recipients; does not stop the send.
+  `bcc` and `thread_id`, so it reaches nobody else. The sender is the
+  configured one (`getOption("mc.from")` or `MC_FROM`), or `from` in
+  `override`, never the file's `from`. Default `FALSE`. Caps the
+  recipients; does not stop the send.
 
 - override:
 
