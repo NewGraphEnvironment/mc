@@ -1,3 +1,9 @@
+# mc 0.5.1
+
+## Fixes
+
+* The macOS notification after a scheduled send now appears; its text was split into separate arguments before.
+
 # mc 0.5.0
 
 ## Breaking changes
