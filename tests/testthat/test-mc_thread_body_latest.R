@@ -31,6 +31,7 @@ test_that("mc_thread_body_latest returns last body stripped", {
     date = c("d1", "d2"),
     subject = c("s", "s"),
     body = c("first", "latest\n> quoted"),
+    mine = FALSE, location = "mailbox", note = "",
     status = c("sent", "sent"),
     stringsAsFactors = FALSE
   )
@@ -43,6 +44,7 @@ test_that("mc_thread_body_latest with strip_quotes=FALSE keeps quotes", {
   df <- data.frame(
     from = "a", date = "d", subject = "s",
     body = "latest\n> quoted",
+    mine = FALSE, location = "mailbox", note = "",
     status = "sent",
     stringsAsFactors = FALSE
   )
@@ -57,6 +59,7 @@ test_that("mc_thread_body_latest status filter selects from matching pool", {
     date = c("d1", "d2"),
     subject = c("s", "s"),
     body = c("sent body", "draft body"),
+    mine = FALSE, location = "mailbox", note = "",
     status = c("sent", "draft"),
     stringsAsFactors = FALSE
   )
@@ -68,8 +71,38 @@ test_that("mc_thread_body_latest status filter selects from matching pool", {
 test_that("mc_thread_body_latest returns empty string on empty thread", {
   empty <- data.frame(
     from = character(0), date = character(0), subject = character(0),
-    body = character(0), status = character(0), stringsAsFactors = FALSE
+    body = character(0), mine = logical(0), location = character(0),
+    note = character(0), status = character(0), stringsAsFactors = FALSE
   )
   mockery::stub(mc_thread_body_latest, "mc_thread_read", empty)
   expect_equal(mc_thread_body_latest("tid"), "")
+})
+
+test_that("mc_thread_body_latest(mine = TRUE) returns our own latest message", {
+  df <- data.frame(
+    from = c("me", "them", "me"), date = "d", subject = "s",
+    body = c("ours", "theirs", "our draft"),
+    mine = c(TRUE, FALSE, TRUE), location = "mailbox", note = "",
+    status = c("sent", "sent", "draft"),
+    stringsAsFactors = FALSE
+  )
+  mockery::stub(mc_thread_body_latest, "mc_thread_read", df)
+  expect_equal(mc_thread_body_latest("tid", status = "sent"), "theirs")
+  expect_equal(mc_thread_body_latest("tid", status = "sent", mine = TRUE), "ours")
+  expect_equal(mc_thread_body_latest("tid", mine = TRUE), "our draft")
+  expect_error(mc_thread_body_latest("tid", mine = NA), "`mine` must be")
+})
+
+test_that("mc_thread_body_latest says where the text is from when it matters", {
+  df <- data.frame(
+    from = "a", date = "d", subject = "s", body = "x",
+    mine = FALSE, location = "spam", note = "hidden text was left out",
+    status = "sent", stringsAsFactors = FALSE
+  )
+  mockery::stub(mc_thread_body_latest, "mc_thread_read", df)
+  expect_message(mc_thread_body_latest("tid"), "it is in spam; hidden text was left out")
+  df$location <- "mailbox"
+  df$note <- ""
+  mockery::stub(mc_thread_body_latest, "mc_thread_read", df)
+  expect_no_message(mc_thread_body_latest("tid"))
 })

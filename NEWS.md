@@ -1,4 +1,4 @@
-# mc 0.5.1.9000
+# mc 0.6.0
 
 ## Behaviour change
 
@@ -13,6 +13,7 @@
 ## New
 
 * **`mc_scheduled()` lists the scheduled sends that have not gone out**, waiting, failed or late, and **`mc_unschedule()` cancels one**.
+* **`mc_thread_read()` says whose a message is.** New columns: `mine`, `location` (`"mailbox"`, `"spam"` or `"trash"`) and `note`, which says when text was hidden or could not be read, and when the plain and formatted versions have different words. `mc_thread_body_latest()` gains `mine = TRUE`, for the latest message you sent.
 * The send log records more of what happens to a scheduled send: a file that cannot be read, warnings such as a label that was not applied, and the address a copy to self went to. A send that fails or is skipped stays in `mc_scheduled()`, but for one with `scheduler = "callr"`, which is in the log only.
 * The preview shows From, Labels and Draft, and leaves the signature out when the file says `sig: false`.
 * The files in a message, and its `cc` and `bcc`, are printed before it goes.
@@ -25,6 +26,7 @@
 * `attachments: []`, `cc: []` and `bcc: []` in frontmatter mean none (#58).
 * A scheduled send is reported as scheduled only once the scheduler has it, and on macOS one set for the current minute goes out at the start of the next.
 * A log that cannot be written no longer stops a scheduled send, or marks one that went as failed.
+* `mc_thread_read()` no longer takes an attached text file for the body, reads a body Gmail keeps apart, joins the parts of a message in order, and leaves out the hidden text of an HTML part. This adds xml2 to the packages mc needs.
 * No label is created when another name in the same call is empty or unknown.
 
 # mc 0.5.1

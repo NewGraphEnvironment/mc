@@ -1,6 +1,6 @@
 Package: mc
 Title: Mail Composer - Email Composition and Delivery
-Version: 0.5.1.9000
+Version: 0.6.0
 Date: 2026-12-29
 Authors@R: c(
     person("Allan", "Irvine", , "al@newgraphenvironment.com", role = c("aut", "cre"),
@@ -41,5 +41,6 @@ Imports:
     jsonlite,
     mime,
     rappdirs,
+    xml2,
     yaml
 VignetteBuilder: knitr
