@@ -111,8 +111,8 @@ mc_thread_find <- function(query, n = 5, after = NULL, before = NULL) {
 #'       text that could not be read, the types of parts that are not read (an
 #'       attached message, an invitation, an encrypted part), a message with no
 #'       text, or two versions where one has words the other lacks (the order of
-#'       the words, signs, and where the formatted one's links go, are not
-#'       compared). `""` when there is nothing to say.}
+#'       the words, how often each occurs, signs, and where the formatted one's
+#'       links go, are not compared). `""` when there is nothing to say.}
 #'     \item{`status`}{With `drafts = TRUE` only: `"sent"` or `"draft"`.}
 #'   }
 #'

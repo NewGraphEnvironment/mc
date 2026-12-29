@@ -28,8 +28,8 @@ read_nothing <- function(note = character(), skipped = character()) {
 #' @param part A message payload, or a part of one.
 #' @param msg_id Gmail's id of the message, to fetch a part it keeps apart.
 #' @param top Is this the message itself, which is its text whatever its name?
-#' @return List: `text`; `note`, a character vector; `skipped`, the types of the
-#'   parts that may hold text and are not read here; `html`, whether the text
+#' @return List: `text`; `note`, a character vector; `skipped`, the parts that
+#'   may hold text and are not read here; `html`, whether the text
 #'   comes from HTML; `unread`, whether some of it could not be read; and
 #'   `other` and `marks`, as `html_text()` gives them.
 #' @noRd
@@ -42,7 +42,7 @@ read_part <- function(part, msg_id, top = FALSE) {
   marked <- grepl("^\\s*attachment", part_header(part, "Content-Disposition"), ignore.case = TRUE)
   if (!top && marked) return(read_nothing())
   if (!top && nzchar(part$filename %||% "")) {
-    return(read_nothing(if (is_text) "a text part with a file name was not read"))
+    return(read_nothing(skipped = if (is_text) "a text part with a file name" else character()))
   }
 
   if (is_text) return(read_text(part, msg_id, html = type == "text/html"))
@@ -51,7 +51,8 @@ read_part <- function(part, msg_id, top = FALSE) {
     return(read_nothing(skipped = if (grepl("^(text|message)/", type)) type else character()))
   }
   read <- lapply(part$parts, read_part, msg_id = msg_id)
-  if (type == "multipart/alternative") read_versions(read) else read_all(read)
+  if (type != "multipart/alternative") return(read_all(read))
+  read_versions(read, vapply(part$parts, function(x) tolower(x$mimeType %||% ""), ""))
 }
 
 
@@ -74,11 +75,13 @@ read_all <- function(read) {
 
 #' One version of a `multipart/alternative`: the plain one, if it has text
 #' @inheritParams read_all
+#' @param type The type of each.
 #' @noRd
-read_versions <- function(read) {
+read_versions <- function(read, type) {
   filled <- vapply(read, function(x) has_text(x$text), NA)
   # A version of another kind, such as a calendar's, says nothing the text lacks
-  if (any(filled)) read[!filled] <- lapply(read[!filled], function(x) {
+  other_kind <- !filled & startsWith(type, "text/")
+  if (any(filled)) read[other_kind] <- lapply(read[other_kind], function(x) {
     x$skipped <- character()
     x
   })
@@ -87,7 +90,8 @@ read_versions <- function(read) {
   page <- last_version(read[is_html])
   if (!has_text(plain$text)) {
     if (plain$unread && has_text(page$text)) {
-      plain$note <- "the plain version could not be read, so this is the formatted one"
+      plain$note <- c(plain$note[!startsWith(plain$note, "part of the text is missing")],
+                      "the plain version could not be read, so this is the formatted one")
     }
     page$note <- c(plain$note, page$note)
     page$skipped <- c(plain$skipped, page$skipped)
@@ -114,6 +118,7 @@ last_version <- function(read) {
   unread <- vapply(read, function(x) x$unread, NA)
   page <- read[[max(which(if (any(filled)) filled else if (any(unread)) unread else !filled))]]
   page$note <- unique(c(page$note, unlist(lapply(read[unread], function(x) x$note))))
+  page$unread <- any(unread)
   page
 }
 
@@ -184,7 +189,8 @@ trim_ends <- function(x) {
 #'
 #' As UTF-8 when it is that, else in the character set the part names. Text in
 #' ISO-2022 or UTF-16 can pass for UTF-8, so there the bytes that only those use,
-#' an escape or a null, bring the named set first.
+#' an escape or a null, bring the named set first. A name is read as mail
+#' programs read it: as the larger set that has taken its place.
 #' @param content_type The part's `Content-Type` header.
 #' @return List: `text` and `note`.
 #' @noRd
@@ -200,18 +206,26 @@ decode_part <- function(data, content_type = "") {
       second <- seq_along(bytes) %% 2 == 0
       charset <- if (sum(bytes[second] == 0) > sum(bytes[!second] == 0)) "UTF-16LE" else "UTF-16BE"
     }
-    tryCatch(iconv(list(bytes), charset, "UTF-8"), error = function(e) NA_character_)
+    wider <- c("iso-8859-1" = "CP1252", latin1 = "CP1252", "us-ascii" = "CP1252", gb2312 = "GB18030",
+               gbk = "GB18030", shift_jis = "CP932", "x-sjis" = "CP932", "euc-kr" = "CP949",
+               "ks_c_5601-1987" = "CP949")
+    if (tolower(charset) %in% names(wider)) charset <- wider[[tolower(charset)]]
+    out <- tryCatch(iconv(list(bytes), charset, "UTF-8"), error = function(e) NA_character_)
+    # Some versions of iconv() hand back bytes that are not UTF-8
+    if (is.na(out) || !validUTF8(out)) NA_character_ else out
   }
   text <- NA_character_
-  if ((any(bytes == 0x1b) && grepl("^iso-2022", charset, ignore.case = TRUE)) ||
-      (any(bytes == 0) && grepl("^utf-?(16|32)", charset, ignore.case = TRUE))) text <- named()
-  if (is.na(text)) {
+  first <- (any(bytes == 0x1b) && grepl("^iso-2022", charset, ignore.case = TRUE)) ||
+    (any(bytes == 0) && grepl("^utf-?(16|32)", charset, ignore.case = TRUE))
+  if (first) text <- named()
+  if (!first) {
     text <- rawToChar(bytes[bytes != 0])
     Encoding(text) <- "UTF-8"
     if (!validUTF8(text)) text <- named()
   }
   # Without the byte order mark
   if (!is.na(text)) return(list(text = sub("^\ufeff", "", text), note = character()))
+  bytes <- bytes[bytes != 0]
   list(text = bytes_to_utf8(bytes), note = "some characters may be wrong: their character set is not known")
 }
 
@@ -250,9 +264,11 @@ html_text <- function(html) {
   }
   styled <- find("//*[@style]")
   style <- xml2::xml_attr(styled, "style")
+  kind <- element_kind(xml2::xml_name(styled))
   # A page repeats a few styles many times
-  known <- unique(style)
-  effect <- do.call(rbind, lapply(known, style_hides))[match(style, known), , drop = FALSE]
+  each <- paste(kind, style)
+  known <- !duplicated(each)
+  effect <- do.call(rbind, Map(style_hides, style[known], kind[known], USE.NAMES = FALSE))[match(each, each[known]), , drop = FALSE]
   gone <- hide_by <- logical()
   if (length(styled)) {
     gone <- effect$gone
@@ -280,10 +296,7 @@ html_text <- function(html) {
   # A line for each block and a space between cells, as a page shows them
   beside <- c("td", "th", "button", "option", "*[@data-mc-gap='space']")
   for (node in as.list(find(paste0("//", beside, collapse = " | ")))) xml2::xml_add_sibling(node, "span", " ")
-  blocks <- c("p", "div", "table", "caption", "tr", "ul", "ol", "li", "dl", "dt", "dd", "h1", "h2", "h3",
-              "h4", "h5", "h6", "blockquote", "pre", "hr", "section", "article", "header", "footer", "main",
-              "nav", "aside", "form", "figure", "figcaption", "details", "summary", "legend", "center",
-              "address", "fieldset", "*[@data-mc-gap='line']")
+  blocks <- c(block_tags(), "table", "tr", "*[@data-mc-gap='line']")
   for (node in as.list(find(paste0("//", blocks, collapse = " | ")))) {
     xml2::xml_add_sibling(node, "span", "\n", .where = "before")
     xml2::xml_add_sibling(node, "span", "\n")
@@ -294,6 +307,25 @@ html_text <- function(html) {
   text <- gsub("^[ \n]+|[ \n]+$", "", text)
   list(text = if (has_text(text)) text else "", hidden = any(hidden), pictures = pictures,
        other = other, marks = marks)
+}
+
+
+#' The elements a page shows as blocks, tables and their rows apart (internal)
+#' @noRd
+block_tags <- function() {
+  c("p", "div", "caption", "ul", "ol", "li", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6",
+    "blockquote", "pre", "hr", "section", "article", "header", "footer", "main", "nav", "aside", "form",
+    "figure", "figcaption", "details", "summary", "legend", "center", "address", "fieldset")
+}
+
+
+#' How a page lays an element out when its style does not say (internal)
+#' @param tag Element names.
+#' @return For each, `"block"`, `"table"` (a table or a part of one) or `"inline"`.
+#' @noRd
+element_kind <- function(tag) {
+  ifelse(tag %in% c(block_tags(), "mcpage", "button"), "block",
+         ifelse(tag %in% c("table", "thead", "tbody", "tfoot", "tr", "td", "th"), "table", "inline"))
 }
 
 
@@ -308,16 +340,36 @@ list_numbers <- function(lists) {
     x <- suppressWarnings(as.integer(x))
     ifelse(is.na(x), or, x)
   }
-  size <- xml2::xml_find_num(lists, "count(li)")
   start <- whole(xml2::xml_attr(lists, "start"), 1L)
-  shown <- unlist(Map(function(from, n) from + seq_len(n) - 1, start, size))
+  shown <- unique(unlist(lapply(seq_along(lists), function(i) {
+    value <- whole(xml2::xml_attr(xml2::xml_find_all(lists[[i]], "li"), "value"), NA_integer_)
+    # The items count on from the last one with a value of its own
+    at <- seq_along(value)
+    from <- cummax(ifelse(is.na(value), 0L, at))
+    c(start[i], value)[from + 1L] + at - pmax(from, 1L)
+  })))
   items <- xml2::xml_find_all(lists, "li")
-  shown <- unique(c(shown, whole(xml2::xml_attr(items, "value"), 1L)))
   kinds <- unlist(lapply(list(lists, items), function(x) c(xml2::xml_attr(x, "type"), xml2::xml_attr(x, "style"))))
   few <- shown[shown >= 1 & shown < 4000]
   c(format(shown, scientific = FALSE, trim = TRUE),
     if (any(grepl("^[aA]$|alpha|latin", kinds))) letters[few[few <= 26]],
     if (any(grepl("^[iI]$|roman", kinds))) as.character(utils::as.roman(few)))
+}
+
+
+#' A style with its escapes, such as `\\6e` for `n`, undone (internal)
+#' @noRd
+css_unescape <- function(style) {
+  if (!grepl("\\", style, fixed = TRUE)) return(style)
+  piece <- strsplit(style, "\\", fixed = TRUE)[[1]]
+  hex <- regexpr("^[0-9a-fA-F]{1,6}", piece, perl = TRUE)
+  size <- pmax(attr(hex, "match.length"), 0L)
+  size[1] <- 0L
+  code <- strtoi(substr(piece, 1, size), 16L)
+  code[is.na(code) | code == 0 | code > 0x10ffff | (code >= 0xd800 & code <= 0xdfff)] <- 0x20L
+  rest <- substring(piece, size + 1L)
+  rest[size > 0] <- sub("^\\s", "", rest[size > 0], perl = TRUE)
+  paste0(ifelse(size > 0, intToUtf8(code, multiple = TRUE), ""), rest, collapse = "")
 }
 
 
@@ -329,13 +381,7 @@ list_numbers <- function(lists) {
 #' @noRd
 style_values <- function(style) {
   style <- gsub("(?s)/\\*.*?(?:\\*/|$)", "", style, perl = TRUE)
-  escaped <- gregexpr("\\\\[0-9a-fA-F]{1,6}\\s?", style)
-  regmatches(style, escaped) <- lapply(regmatches(style, escaped), function(x) {
-    vapply(strtoi(gsub("\\\\|\\s", "", x), 16L), function(n) {
-      if (is.na(n) || n == 0 || n > 0x10ffff) "" else intToUtf8(n)
-    }, "")
-  })
-  style <- tolower(gsub("\\\\(.)", "\\1", style))
+  style <- tolower(css_unescape(style))
   pairs <- strsplit(style, ";", fixed = TRUE)[[1]]
   name <- trim_ends(sub(":.*", "", pairs))
   value <- trim_ends(sub("^[^:]*:", "", pairs))
@@ -352,13 +398,15 @@ style_values <- function(style) {
 #'
 #' The common ways: `display`, `visibility`, `opacity`, a font size or a box of
 #' next to nothing, a place off the page, and clipping. Not a style sheet, or a
-#' colour like the background's.
+#' colour like the background's. A box, a margin or a transform does nothing to
+#' an element a page lays out in a way that has none, so its kind counts.
+#' @param kind What `element_kind()` says of the element.
 #' @return One-row data frame: `gone`, whether nothing in it shows; `size`,
 #'   `"zero"`, `"shown"`, or `NA` when it keeps the size around it; `seen`,
 #'   `"no"`, `"yes"` or `NA`, by `visibility`; `gap`, `"line"`, `"space"` or
 #'   `NA`, what `display` puts between it and the text around it.
 #' @noRd
-style_hides <- function(style) {
+style_hides <- function(style, kind = "block") {
   css <- style_values(style)
   get <- function(name) if (name %in% names(css)) css[[name]] else ""
   number <- "^[+-]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:e[+-]?[0-9]+)?"
@@ -377,18 +425,29 @@ style_hides <- function(style) {
     !is.na(n) && n <= switch(unit(x), em = , rem = -50, `%` = , vw = , vh = -100, -500)
   }
 
-  clipped <- grepl("hidden|clip", paste(get("overflow"), get("overflow-x"), get("overflow-y")))
+  shown <- get("display")
+  if (get("position") %in% c("absolute", "fixed") || get("float") %in% c("left", "right") ||
+      grepl("^(block|flex|grid|list-item|flow-root|inline-)", shown)) {
+    kind <- "block"
+  } else if (startsWith(shown, "table")) {
+    kind <- "table"
+  } else if (shown == "inline") {
+    kind <- "inline"
+  }
+
+  clipped <- kind == "block" && grepl("hidden|clip", paste(get("overflow"), get("overflow-x"), get("overflow-y")))
   box <- vapply(c("height", "max-height", "width", "max-width"), function(p) tiny(get(p)), NA)
   placed <- get("position") %in% c("absolute", "fixed", "relative")
   away <- vapply(c("left", "right", "top", "bottom"), function(p) off_page(get(p)), NA)
-  moved <- vapply(c("text-indent", "margin-left", "margin-top"), function(p) off_page(get(p)), NA)
+  moves <- list(block = c("text-indent", "margin-left", "margin-top"), table = "text-indent", inline = "margin-left")
+  moved <- vapply(moves[[kind]], function(p) off_page(get(p)), NA)
   opacity <- num(get("opacity"))
   if (unit(get("opacity")) == "%") opacity <- opacity / 100
   gone <- get("display") == "none" || (!is.na(opacity) && opacity < 0.05) ||
     (clipped && any(box)) || (placed && any(away)) || any(moved) ||
-    grepl("scale[xy]?\\(\\s*0*\\.?0*\\s*[,)]", get("transform")) ||
+    (kind != "inline" && grepl("scale[xy]?\\(\\s*0*\\.?0*\\s*[,)]", get("transform"))) ||
     grepl("^rect\\((?:\\s*[01](?:px)?[,\\s]*){4}\\)", get("clip"), perl = TRUE) ||
-    grepl("^(?:inset\\(\\s*(?:[5-9][0-9]|100)(?:\\.[0-9]+)?%|circle\\(\\s*0)", get("clip-path"), perl = TRUE)
+    (kind != "inline" && grepl("^(?:inset\\(\\s*(?:[5-9][0-9]|100)(?:\\.[0-9]+)?%|circle\\(\\s*0)", get("clip-path"), perl = TRUE))
 
   size <- get("font-size")
   if (!nzchar(size)) {
@@ -399,7 +458,6 @@ style_hides <- function(style) {
   relative <- !nzchar(size) || unit(size) %in% c("em", "%", "ex", "ch") ||
     size %in% c("inherit", "unset", "smaller", "larger")
   seen <- c(hidden = "no", collapse = "no", visible = "yes", initial = "yes")[get("visibility")]
-  shown <- get("display")
   gap <- if (grepl("^(block|flex|grid|table|table-row|list-item|flow-root)\\b(?!-)", shown, perl = TRUE)) "line" else
     if (grepl("^(inline-|table-cell)", shown)) "space" else NA_character_
   data.frame(gone = gone, size = if (tiny(size)) "zero" else if (relative) NA_character_ else "shown",
@@ -409,7 +467,7 @@ style_hides <- function(style) {
 
 #' Do the plain and formatted versions of a message have the same words?
 #'
-#' Neither their order nor signs such as a minus are compared.
+#' Their order, how often each occurs, and signs such as a minus are not compared.
 #' @param page A `read_part()` result for the formatted version.
 #' @return A note, or `NULL` when neither has a word the other lacks.
 #' @noRd

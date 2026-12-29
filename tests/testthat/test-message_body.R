@@ -229,7 +229,7 @@ test_that("a version that cannot be read is named, and the other is whole", {
 test_that("a text part with a file name is left out, and the note says so", {
   body <- part("text/plain", "Hello")
   out <- body_of("multipart/mixed", parts = list(body, part("text/html", "<p>x</p>", filename = "a.html")))
-  expect_equal(out, list(text = "Hello", note = "a text part with a file name was not read"))
+  expect_equal(out, list(text = "Hello", note = "not read: a text part with a file name"))
   # The message itself is its text, whatever its name
   expect_equal(body_of("text/plain", "Hello", filename = "msg.txt"), list(text = "Hello", note = ""))
 })
@@ -347,7 +347,9 @@ test_that("list numbers and marks are no difference, and other numbers are", {
     c("We start on December\n12. Bring boots", "<p>We start on December 12. Bring boots</p>"),
     c("We start on December 12. Bring boots", "<p>We start on December\n12. Bring boots</p>"),
     c("9. a\n10. b", "<ol start='9'><li>a</li><li>b</li></ol>"),
-    c("1. x\n7. y", "<ol><li>x</li><li value='7'>y</li></ol>"),
+    c("1. x\n7. y\n8. z", "<ol><li>x</li><li value='7'>y</li><li>z</li></ol>"),
+    c("5. a\n6. b\n2. c\n3. d", "<ol start='5'><li>a</li><li>b</li><li value='2'>c</li><li>d</li></ol>"),
+    c("1. a\n1. b", "<ol><li>a</li></ol><ol><li>b</li></ol><ol></ol>"),
     c("a. one\nb. two", "<ol type='a'><li>one</li><li>two</li></ol>"),
     c("a. one\nb. two", "<ol><li style='list-style-type:lower-alpha'>one</li><li>two</li></ol>"),
     c("i. one\nii. two", "<ol style='list-style-type:lower-roman'><li>one</li><li>two</li></ol>"),
@@ -364,6 +366,67 @@ test_that("list numbers and marks are no difference, and other numbers are", {
     c("Hi aB3", "<p>Hi</p><img src='data:image/png;base64,aB3/aB3'>")
   )
   for (x in differ) expect_match(alt(x[1], x[2]), "two versions and they differ", info = x[1])
+})
+
+test_that("a character set is read as the larger one mail programs take it for", {
+  expect_equal(body_of("text/plain", bytes = c(0x50, 0x80, 0x35), charset = "iso-8859-1"), list(text = "P\u20ac5", note = ""))
+  # A character outside the named set, inside the larger one
+  expect_equal(body_of("text/plain", bytes = c(0x87, 0x40, 0x88, 0xea), charset = "Shift_JIS")$text, "\u2460\u4e00")
+  expect_equal(body_of("text/plain", bytes = c(0x81, 0x41, 0xb0, 0xa1), charset = "euc-kr")$text, "\uac02\uac00")
+  expect_equal(body_of("text/plain", bytes = c(0x81, 0x40, 0xb0, 0xa1), charset = "gb2312")$text, "\u4e02\u554a")
+  # Bytes the named set does not know are said, and the rest is kept
+  out <- body_of("text/plain", bytes = c(0x1b, 0x24, 0x42, 0x2d, 0x21, 0x1b, 0x28, 0x42, 0x61), charset = "iso-2022-jp")
+  expect_match(out$note, "some characters may be wrong")
+  out <- body_of("text/plain", bytes = c(charToRaw("Friday "), as.raw(c(0xed, 0xa0, 0xbd, 0xed, 0xb8, 0x80))), charset = "UTF-8")
+  expect_match(out$text, "^Friday ")
+  expect_match(out$note, "some characters may be wrong")
+})
+
+test_that("a style that does nothing to an element does not hide its text", {
+  seen <- c(
+    "<table><tr><td style='width:100%;max-width:0;overflow:hidden'>seen</td></tr></table>",
+    "<table><tr style='height:0;overflow:hidden'><td>seen</td></tr></table>",
+    "<table style='width:1px;overflow:hidden'><tr><td>seen</td></tr></table>",
+    "<span style='height:0;overflow:hidden'>seen</span>", "<a style='text-indent:-9999px'>seen</a>",
+    "<b style='margin-top:-9999px'>seen</b>", "<i style='transform:scale(0)'>seen</i>",
+    "<i style='clip-path:inset(100%)'>seen</i>", "<div style='display:inline;height:0;overflow:hidden'>seen</div>",
+    "<div style='display:table-cell;height:0;overflow:hidden'>seen</div>"
+  )
+  for (html in seen) expect_equal(body_of("text/html", html), list(text = "seen", note = ""), info = html)
+  gone <- c(
+    "<span style='display:block;height:0;overflow:hidden'>HID</span>",
+    "<span style='display:inline-block;transform:scale(0)'>HID</span>",
+    "<span style='position:absolute;height:1px;overflow:hidden'>HID</span>",
+    "<span style='float:left;width:0;overflow:hidden'>HID</span>",
+    "<span style='margin-left:-9999px'>HID</span>", "<td style='text-indent:-9999px'>HID</td>",
+    "<div style='margin-top:-9999px'>HID</div>", "<p style='clip-path:inset(100%)'>HID</p>",
+    "<body style='height:0;overflow:hidden'>HID</body>"
+  )
+  for (html in gone) expect_equal(body_of("text/html", html), list(text = "", note = "hidden text was left out"), info = html)
+})
+
+test_that("an escape in a style is undone", {
+  hid <- list(text = "Hi", note = "hidden text was left out")
+  for (style in c("display:n\\6f ne", "display:n\\00006fne", "d\\69splay:none", "display:\\none", "x:\u00e9\\41 ;display:none")) {
+    expect_equal(body_of("text/html", paste0("<p>Hi</p><p style='", style, "'>HID</p>")), hid, info = style)
+  }
+  for (style in c("x:\\0;color:red", "x:\\ffffff", "x:\\d800", "x:\\")) {
+    expect_equal(body_of("text/html", paste0("<p style='", style, "'>Hi</p>")), list(text = "Hi", note = ""), info = style)
+  }
+})
+
+test_that("what a version left aside holds and is not read is said", {
+  alt <- function(...) body_of("multipart/alternative", parts = list(...))
+  mixed <- function(...) part("multipart/mixed", parts = list(...))
+  hi <- part("text/plain", "Hi")
+  page <- part("text/html", "<p>Hi</p>")
+  file <- part("text/plain", "FILE", filename = "a.txt")
+  expect_equal(alt(hi, mixed(page, file)), list(text = "Hi", note = "not read: a text part with a file name"))
+  expect_equal(alt(hi, mixed(part("text/plain", " "), part("message/rfc822"))), list(text = "Hi", note = "not read: message/rfc822"))
+  local_mocked_bindings(gm_attachment = function(...) stop("gone"), .package = "gmailr")
+  expect_match(alt(hi, page, part("text/html", id = "a1"))$note, "formatted version could not be read")
+  expect_equal(alt(mixed(part("text/plain", id = "a1"), file), page)$note,
+               "the plain version could not be read, so this is the formatted one; not read: a text part with a file name")
 })
 
 test_that("one message that cannot be read does not take the thread with it", {
@@ -397,7 +460,7 @@ test_that("long runs and long text are read in seconds", {
     expect_equal(body_of("multipart/alternative", parts = list(
       part("text/plain", "Hi"), part("text/html", paste0("<p>Hi</p>", image))
     )), list(text = "Hi", note = ""))
-    for (style in c(paste0("color:red", gap, ";x", gap, "y"), strrep("a", 5e4), strrep("/*", 2.5e4))) {
+    for (style in c(paste0("color:red", gap, ";x", gap, "y"), strrep("a", 5e4), strrep("/*", 2.5e4), strrep("\u00e9\\41 ", 5e4))) {
       expect_equal(body_of("text/html", paste0("<p style='", style, "'>Hi</p>"))$text, "Hi")
     }
     expect_equal(mc:::strip_quoted(paste0("a", gap, "b", strrep("\n", 5e4))), paste0("a", gap, "b"))
