@@ -175,10 +175,19 @@ auditable from the log alone:
 
 - `SCHEDULED` at submission with the target time
 - `STARTED` at fire, just before the actual send
-- `SENT` / `SKIPPED` / `FAILED` at outcome
+- `SENT` / `SKIPPED` / `FAILED` at outcome, with any warning, such as a label
+  that could not be applied
 
 A `SCHEDULED` line with no follow-up `STARTED` means the bg process died
 before firing — the failure mode that the OS-native backends solve.
+
+`mc_scheduled()` lists the sends waiting with the operating system, and those
+whose time passed without a send. `mc_unschedule()` cancels one:
+
+```r
+mc_scheduled()
+mc_unschedule("20260224090011-k3x9q2ab")
+```
 
 If the machine is asleep at the send time, the send fires when it wakes,
 within a 5-minute grace period; past that it is skipped and logged as

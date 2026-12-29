@@ -7,8 +7,13 @@
 * `labels` takes user labels only. For `TRASH`, `INBOX` and the like, use `mc_thread_modify()`.
 * An empty address, an empty `thread_id` and a line break in an address or the subject are errors, and so is an empty `to_self`, `from` or `send_at` in `override`.
 
+* `~/.mc`, which holds the send log and the sends waiting to go, is readable by its owner only.
+* `scheduler` with an empty `send_at` is an error in `mc_send()`; it sent at once before.
+
 ## New
 
+* **`mc_scheduled()` lists the scheduled sends that have not gone out**, waiting or overdue, and **`mc_unschedule()` cancels one**.
+* The send log records more of what happens to a scheduled send: a file that cannot be read, warnings such as a label that was not applied, and the address a copy to self went to. A send that fails or is skipped keeps its file.
 * The preview shows From, Labels and Draft, and leaves the signature out when the file says `sig: false`.
 * The files in a message, and its `cc` and `bcc`, are printed before it goes.
 * `mc_md_draft(override = list(draft_id = NULL))` makes a new draft from a file that already has one.
@@ -18,6 +23,8 @@
 * Frontmatter may follow blank lines and may end the file. A header with fields and no closing `---`, or with other text above it, is an error.
 * Bytes in a markdown file that are not UTF-8 are read as Windows-1252, accents included.
 * `attachments: []`, `cc: []` and `bcc: []` in frontmatter mean none (#58).
+* A scheduled send is reported as scheduled only once the scheduler has it, and one set for the current minute goes out in the next.
+* A log that cannot be written no longer stops a scheduled send, or marks one that went as failed.
 * No label is created when another name in the same call is empty or unknown.
 
 # mc 0.5.1

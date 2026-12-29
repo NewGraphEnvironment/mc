@@ -78,39 +78,8 @@ schedule_callr <- function(target_time, args) {
   }
   proc <- callr::r_bg(
     function(target_time, grace_secs, args) {
-      delay <- as.numeric(difftime(target_time, Sys.time(), units = "secs"))
-      if (delay > 0) Sys.sleep(delay)
-      late <- as.numeric(difftime(Sys.time(), target_time, units = "secs"))
-      if (late > grace_secs) {
-        msg <- paste0(
-          "Scheduled send SKIPPED. Machine woke ",
-          round(late / 60, 1), " min past target time ",
-          format(target_time, "%Y-%m-%d %H:%M:%S %Z", tz = ""),
-          ". Draft not sent to protect against stale context."
-        )
-        mc:::send_log(args$subject, args$to, "SKIPPED", msg)
-        mc:::send_notify(paste0("SKIPPED: ", args$subject), msg)
-        stop(msg, call. = FALSE)
-      }
-      mc:::send_log(args$subject, args$to, "STARTED")
-      tryCatch(
-        {
-          do.call(mc::mc_send, c(args, list(send_at = NULL)))
-          mc:::send_log(args$subject, args$to, "SENT")
-          mc:::send_notify(
-            paste0("Sent: ", args$subject),
-            paste0("To: ", paste(args$to, collapse = ", "))
-          )
-        },
-        error = function(e) {
-          mc:::send_log(args$subject, args$to, "FAILED", conditionMessage(e))
-          mc:::send_notify(
-            paste0("FAILED: ", args$subject),
-            conditionMessage(e)
-          )
-          stop(e)
-        }
-      )
+      out <- mc:::fire_scheduled(args, target_time, grace_secs)
+      if (out$status != "SENT") stop(out$detail, call. = FALSE)
     },
     args = list(target_time = target_time, grace_secs = send_grace_secs(),
                 args = args),
@@ -126,21 +95,20 @@ schedule_callr <- function(target_time, args) {
 #' Serializes `args` to JSON, writes a launchd plist with `StartCalendarInterval`
 #' set to `target_time`, loads the plist via `launchctl load -w`. At fire time,
 #' launchd invokes `Rscript -e 'mc:::run_scheduled_send("<args.json>")'`. The
-#' fire-time helper logs heartbeats, runs the send, and cleans up the plist
-#' and args JSON regardless of outcome.
+#' fire-time helper logs heartbeats, runs the send, and cleans up the plist,
+#' and the args JSON once the mail has gone.
 #'
 #' @noRd
 schedule_launchd <- function(target_time, args) {
   uuid <- generate_send_uuid()
-  scheduled_dir <- file.path(Sys.getenv("HOME"), ".mc", "scheduled")
+  scheduled_dir <- file.path(mc_home(), "scheduled")
   if (!dir.exists(scheduled_dir)) dir.create(scheduled_dir, recursive = TRUE)
 
   args_path <- file.path(scheduled_dir, paste0(uuid, ".json"))
 
-  label <- paste0("com.newgraph.mc.send-", uuid)
-  agents_dir <- file.path(Sys.getenv("HOME"), "Library", "LaunchAgents")
-  if (!dir.exists(agents_dir)) dir.create(agents_dir, recursive = TRUE)
-  plist_path <- file.path(agents_dir, paste0(label, ".plist"))
+  label <- scheduled_label(uuid)
+  plist_path <- scheduled_plist(uuid)
+  if (!dir.exists(dirname(plist_path))) dir.create(dirname(plist_path), recursive = TRUE)
 
   rscript <- Sys.which("Rscript")
   if (rscript == "") {
@@ -150,8 +118,8 @@ schedule_launchd <- function(target_time, args) {
 
   # Build the plist before writing anything, so a failure here (e.g. reading
   # the system clock) leaves no orphaned args JSON behind.
-  plist_xml <- launchd_plist(label, target_time, rscript, args_path,
-                             scheduled_dir)
+  plist_xml <- launchd_plist(label, launchd_fire_time(target_time), rscript,
+                             args_path, scheduled_dir)
   write_scheduled_args(args, target_time, args_path)
   writeLines(plist_xml, plist_path)
 
@@ -159,8 +127,8 @@ schedule_launchd <- function(target_time, args) {
     "launchctl", c("load", "-w", plist_path),
     stdout = TRUE, stderr = TRUE
   )
-  status <- attr(res, "status")
-  if (!is.null(status) && status != 0) {
+  # `launchctl load` exits 0 for a job it refuses, so ask for the job itself
+  if (!launchd_has(label)) {
     unlink(c(plist_path, args_path))
     stop("launchctl load failed: ", paste(res, collapse = " "),
          call. = FALSE)
@@ -175,10 +143,36 @@ schedule_launchd <- function(target_time, args) {
 }
 
 
+#' Does launchd have a job of this label?
+#' @noRd
+launchd_has <- function(label) {
+  res <- suppressWarnings(
+    system2("launchctl", c("list", label), stdout = TRUE, stderr = TRUE)
+  )
+  status <- attr(res, "status")
+  is.null(status) || status == 0
+}
+
+
+#' The minute to set a launchd job for
+#'
+#' launchd takes whole minutes and does not run a job set for a minute that has
+#' begun, so a target in the current minute is set for the next one, and the
+#' send is up to a minute late (within `send_grace_secs()`). Any other target
+#' fires at the start of its minute, and `fire_scheduled()` waits for it. The
+#' margin covers the time it takes to load the job.
+#' @noRd
+launchd_fire_time <- function(target_time, now = Sys.time(), margin = 5) {
+  next_minute <- (floor((as.numeric(now) + margin) / 60) + 1) * 60
+  as.POSIXct(max(as.numeric(target_time), next_minute), origin = "1970-01-01")
+}
+
+
 #' Build a one-shot launchd plist XML for a scheduled send
 #'
-#' `StartCalendarInterval` triggers the job at the matching minute; the job
-#' self-unloads at end of [run_scheduled_send()] so it never re-fires.
+#' `StartCalendarInterval` triggers the job at the matching minute. launchd
+#' lists no `Year` key for it, so [run_scheduled_send()] removes the plist, and
+#' the job is gone at the next login.
 #'
 #' @noRd
 launchd_plist <- function(label, target_time, rscript_path, args_json_path,
@@ -245,17 +239,18 @@ schedule_at <- function(target_time, args) {
     )
   }
   uuid <- generate_send_uuid()
-  scheduled_dir <- file.path(Sys.getenv("HOME"), ".mc", "scheduled")
+  scheduled_dir <- file.path(mc_home(), "scheduled")
   if (!dir.exists(scheduled_dir)) dir.create(scheduled_dir, recursive = TRUE)
 
   args_path <- file.path(scheduled_dir, paste0(uuid, ".json"))
-  write_scheduled_args(args, target_time, args_path)
 
+  # Before the file is written, so a failure here leaves none behind
   rscript <- Sys.which("Rscript")
   if (rscript == "") {
     stop("Rscript not found on PATH - required by at backend.",
          call. = FALSE)
   }
+  write_scheduled_args(args, target_time, args_path)
 
   # at -t accepts: [[CC]YY]MMDDhhmm[.ss]
   # at reads this as machine-local time (see launchd_plist()).
@@ -305,6 +300,8 @@ schedule_at <- function(target_time, args) {
     m <- regmatches(job_match[1], regexpr("^job [0-9]+", job_match[1]))
     if (length(m) > 0) job_id <- sub("^job ", "", m)
   }
+  # Kept beside the args, for mc_unschedule() to cancel the job by
+  if (!is.na(job_id)) writeLines(job_id, sub("\\.json$", ".at", args_path))
 
   invisible(list(
     backend = "at",
@@ -316,104 +313,189 @@ schedule_at <- function(target_time, args) {
 
 #' Fire-time entry point for OS-native scheduled sends
 #'
-#' Reads serialized args, invokes [mc_send()], logs heartbeats, and cleans up
-#' the plist + args JSON whether the send succeeded or failed.
+#' Reads the serialized args, sends through `fire_scheduled()` and cleans up.
+#' The args file is removed once the mail has gone and kept when it has not, so
+#' [mc_scheduled()] still lists it.
 #'
 #' @param args_json_path Path to the JSON file written by the backend at
 #'   schedule time (e.g. `~/.mc/scheduled/<uuid>.json`).
 #'
 #' @return Invisibly `NULL`. Side effects: log entries, `mc_send()` call,
-#'   cleanup of scheduling artifacts.
+#'   cleanup of scheduling artifacts. Errors when the mail was not sent, other
+#'   than for being late.
 #'
 #' @keywords internal
 run_scheduled_send <- function(args_json_path) {
-  args <- read_scheduled_args(args_json_path)
-  on.exit(cleanup_scheduled_send(args_json_path), add = TRUE)
-
-  # launchd and atd both run a job missed while asleep at the next wake, so
-  # skip a send past its grace period, as the callr backend does. Args written
-  # before the target was carried have no `.target_time` and are not checked.
-  target <- args$.target_time
-  grace <- args$.grace_secs %||% send_grace_secs()
-  args$.target_time <- NULL
-  args$.grace_secs <- NULL
-  if (!is.null(target)) {
-    target <- as.POSIXct(target, origin = "1970-01-01")
-    late <- as.numeric(difftime(Sys.time(), target, units = "secs"))
-    # Early: launchd has no seconds field, and a Mac that changed zone since
-    # scheduling fires hours off. Wait for the target, then check again.
-    if (late < 0) {
-      Sys.sleep(-late)
-      late <- as.numeric(difftime(Sys.time(), target, units = "secs"))
-    }
-    if (late > grace) {
-      msg <- paste0(
-        "Scheduled send SKIPPED. Fired ", round(late / 60, 1),
-        " min past target time ",
-        format(target, "%Y-%m-%d %H:%M:%S %Z", tz = ""),
-        ". Not sent to protect against stale context."
-      )
-      send_log(args$subject, args$to, "SKIPPED", msg)
-      send_notify(paste0("SKIPPED: ", args$subject), msg)
-      return(invisible(NULL))
-    }
+  fail <- function(detail) {
+    id <- sub("\\.json$", "", basename(args_json_path))
+    report_scheduled("FAILED", paste("scheduled send", id), "(not read)", detail)
+    cleanup_scheduled_send(args_json_path, keep_args = TRUE)
+    stop(detail, call. = FALSE)
   }
-
-  send_log(args$subject, args$to, "STARTED")
-
-  tryCatch(
-    {
-      do.call(mc_send, c(args, list(send_at = NULL)))
-      send_log(args$subject, args$to, "SENT")
-      send_notify(
-        paste0("Sent: ", args$subject),
-        paste0("To: ", paste(args$to, collapse = ", "))
-      )
-    },
+  args <- tryCatch(
+    read_scheduled_args(args_json_path),
     error = function(e) {
-      send_log(args$subject, args$to, "FAILED", conditionMessage(e))
-      send_notify(paste0("FAILED: ", args$subject), conditionMessage(e))
-      stop(e)
+      fail(paste("Nothing was sent: could not read", args_json_path, "-", conditionMessage(e)))
     }
   )
+  target <- args$.target_time
+  grace <- args$.grace_secs %||% send_grace_secs()
+  if (!is.numeric(target) || length(target) != 1 || is.na(target)) {
+    fail(paste("Nothing was sent: no target time in", args_json_path))
+  }
+  args$.target_time <- NULL
+  args$.grace_secs <- NULL
+
+  out <- fire_scheduled(args, as.POSIXct(target, origin = "1970-01-01"), grace)
+  cleanup_scheduled_send(args_json_path, keep_args = out$status != "SENT")
+  if (out$status == "FAILED") stop(out$detail, call. = FALSE)
   invisible(NULL)
+}
+
+
+#' Wait for the target time, send, and record what happened
+#'
+#' The one path from "it is time" to a sent mail, shared by the callr child and
+#' [run_scheduled_send()]. Each step that records something is outside the part
+#' that sends, so a log that cannot be written neither stops the send nor turns
+#' one that went into a failure.
+#'
+#' @param args Named list of [mc_send()] arguments.
+#' @param target POSIXct target time.
+#' @param grace Seconds past `target` after which the send is skipped.
+#' @return List: `status`, one of `"SENT"`, `"SKIPPED"`, `"FAILED"`, and
+#'   `detail`.
+#' @noRd
+fire_scheduled <- function(args, target, grace) {
+  to <- scheduled_recipients(args)
+  done <- function(status, detail = "", body = detail) {
+    report_scheduled(status, args$subject, to, detail, body)
+    list(status = status, detail = detail)
+  }
+
+  # launchd and atd both run a job missed while asleep at the next wake, and a
+  # sleeping callr child wakes with the machine, so skip a send past its grace.
+  # Early: launchd has no seconds field, and a Mac that changed zone since
+  # scheduling fires hours off. Wait for the target, then check.
+  late <- as.numeric(difftime(Sys.time(), target, units = "secs"))
+  if (late < 0) {
+    Sys.sleep(-late)
+    late <- as.numeric(difftime(Sys.time(), target, units = "secs"))
+  }
+  if (late > grace) {
+    return(done("SKIPPED", paste0(
+      "Scheduled send SKIPPED. Fired ", round(late / 60, 1),
+      " min past target time ",
+      format(target, "%Y-%m-%d %H:%M:%S %Z", tz = ""),
+      ". Not sent to protect against stale context."
+    )))
+  }
+
+  log_event(args$subject, to, "STARTED")
+  # What mc_send() warns about (a label that failed, a thread it could not
+  # reply to) goes in the log: the job's own output is not kept.
+  warned <- character()
+  failure <- tryCatch(
+    {
+      withCallingHandlers(
+        do.call(mc_send, c(args, list(send_at = NULL))),
+        warning = function(w) {
+          warned <<- c(warned, conditionMessage(w))
+          invokeRestart("muffleWarning")
+        }
+      )
+      NULL
+    },
+    error = function(e) conditionMessage(e)
+  )
+  if (!is.null(failure)) return(done("FAILED", failure))
+  done("SENT", paste(warned, collapse = "; "),
+       body = paste(c(paste0("To: ", paste(to, collapse = ", ")), warned), collapse = "; "))
+}
+
+
+#' Who a scheduled send goes to: the sender alone for a copy to self
+#' @noRd
+scheduled_recipients <- function(args) {
+  if (isTRUE(args$to_self)) args$from else args$to
+}
+
+
+#' Log an outcome and show it
+#'
+#' The notification says so when the log could not be written.
+#' @noRd
+report_scheduled <- function(status, subject, to, detail = "", body = detail) {
+  if (!log_event(subject, to, status, detail)) {
+    body <- paste0(body, " (not in the send log, which could not be written)")
+  }
+  title <- if (status == "SENT") "Sent: " else paste0(status, ": ")
+  send_notify(paste0(title, subject), body)
+}
+
+
+#' Write a send log line, warning when it cannot be written
+#' @return `TRUE` when the line was written, else `FALSE`.
+#' @noRd
+log_event <- function(subject, to, status, detail = "") {
+  tryCatch(
+    {
+      send_log(subject, to, status, detail)
+      TRUE
+    },
+    error = function(e) {
+      warning("Could not write mc's send log (", status, "): ",
+              conditionMessage(e), call. = FALSE)
+      FALSE
+    }
+  )
 }
 
 
 #' Cleanup launchd plist + args JSON after a scheduled send completes
 #'
-#' Idempotent — safe to call multiple times. Unlinks all scheduling artifacts
-#' (plist, args JSON, captured stdout/stderr).
+#' Idempotent - safe to call multiple times. Unlinks the scheduling artifacts
+#' (plist, args JSON, the `at` job number, captured stdout/stderr).
+#'
+#' @param args_json_path Path to the args JSON.
+#' @param keep_args Keep the args JSON? For a mail that was not sent.
 #'
 #' @section macOS lifecycle note:
 #' We deliberately do NOT call `launchctl unload` from inside the running
 #' job. `unload` sends SIGTERM to the entire job process group, killing
-#' this R process before any subsequent unlink calls run — leaving the
+#' this R process before any subsequent unlink calls run - leaving the
 #' plist + args JSON + log files on disk forever (real failure observed
 #' in a live test on 2026-05-08). Instead we just unlink the plist file
-#' directly. launchd's in-memory job registry retains the entry as
-#' "exited 0" until next reboot or manual `launchctl bootout`. Because
-#' our `StartCalendarInterval` targets a single past minute, the dormant
-#' entry never re-fires. The only visible cost is `launchctl list`
-#' accumulating stale entries until reboot — purely cosmetic.
+#' directly. launchd keeps the job in memory until the next login, and
+#' without the plist does not load it again. [mc_unschedule()], which runs
+#' outside the job, does unload it.
 #'
 #' @noRd
-cleanup_scheduled_send <- function(args_json_path) {
+cleanup_scheduled_send <- function(args_json_path, keep_args = FALSE) {
   uuid <- sub("\\.json$", "", basename(args_json_path))
-  label <- paste0("com.newgraph.mc.send-", uuid)
+  label <- scheduled_label(uuid)
   scheduled_dir <- dirname(args_json_path)
 
-  # Args JSON cleanup — unconditional across platforms
-  unlink(args_json_path)
+  if (!keep_args) unlink(args_json_path)
+  unlink(file.path(scheduled_dir, paste0(uuid, ".at")))
 
   if (Sys.info()[["sysname"]] == "Darwin") {
-    plist_path <- file.path(Sys.getenv("HOME"), "Library", "LaunchAgents",
-                            paste0(label, ".plist"))
-    unlink(plist_path)
+    unlink(scheduled_plist(uuid))
     unlink(file.path(scheduled_dir, paste0(label, c(".out", ".err"))))
   }
 
   invisible(NULL)
+}
+
+
+#' launchd's name for a scheduled send, and its plist
+#' @noRd
+scheduled_label <- function(uuid) paste0("com.newgraph.mc.send-", uuid)
+
+#' @noRd
+scheduled_plist <- function(uuid) {
+  file.path(Sys.getenv("HOME"), "Library", "LaunchAgents",
+            paste0(scheduled_label(uuid), ".plist"))
 }
 
 

@@ -34,7 +34,8 @@ Mail Composer — compose, draft, and send emails from markdown via the Gmail AP
 - **Reading the HTML body:** anything that finds tags, attributes or `cid:` references goes through `rewrite_start_tags()` / `tag_attrs()` in `mc_md_render.R` (one attribute grammar, comments and raw text skipped, every tag consumed whole) and `cid_walk()` in `mc_deliver.R`. A local regex over the HTML drifts from an HTML reader: four review rounds on #43 each found one. See `planning/archive/2026-11-issue-43-email-body-inline-images/`
 - **Frontmatter:** read keys with `meta[["key"]]`, never `meta$key` (`$` partial-matches, so `cc_old:` would answer for `cc`). `frontmatter_set()` in `mc_md_render.R` is the one writer: it changes one line and reads the file back before replacing it
 - **Drafts by id:** `write_draft()` / `gmail_draft_request()` in `mc_deliver.R` create, place in a thread, or replace by `draft_id`; mc never deletes a draft. See `planning/archive/2026-11-issue-51-drafts-and-search/`
-- **Send notifications:** `send_log()` writes to `~/.mc/send_log.txt`; `send_notify()` fires macOS notification
+- **Send notifications:** `send_log()` writes to `~/.mc/send_log.txt`; `send_notify()` fires macOS notification. `mc_home()` gives the folder, closed to other accounts on each use
+- **A scheduled send's outcome:** both `run_scheduled_send()` and the callr child go through `fire_scheduled()`, which keeps every recording step (`log_event()`, `report_scheduled()`) outside the part that sends. The args file goes only once the mail has gone, so `mc_scheduled()` lists what did not. `launchctl load` exits 0 for a job it refuses, so `schedule_launchd()` asks `launchctl list` for it
 - **MIME parsing:** `extract_body()` recursively walks nested multipart for thread reading
 - **Custom `%||%`:** in `mc_thread_find.R` — masks base R 4.4+ version, also catches length-0 (don't replace with base)
 
