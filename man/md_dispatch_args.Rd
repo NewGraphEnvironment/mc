@@ -10,8 +10,10 @@ md_dispatch_args(path, to_self = FALSE, override = list())
 \item{path}{Path to the markdown draft (with YAML frontmatter).}
 
 \item{to_self}{Logical. If \code{TRUE}, address the message to the sender and
-drop \code{cc}, \code{bcc} and \code{thread_id}, so it reaches nobody else. Default
-\code{FALSE}. Caps the recipients; does not stop the send.}
+drop \code{cc}, \code{bcc} and \code{thread_id}, so it reaches nobody else. The sender
+is the configured one (\code{getOption("mc.from")} or \code{MC_FROM}), or \code{from} in
+\code{override}, never the file's \code{from}. Default \code{FALSE}. Caps the
+recipients; does not stop the send.}
 
 \item{override}{Named list of arguments to override frontmatter values
 at call time (e.g. \code{list(subject = "New subject")}). Overrides merge

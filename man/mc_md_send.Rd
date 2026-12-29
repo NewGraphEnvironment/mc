@@ -10,8 +10,10 @@ mc_md_send(path, to_self = FALSE, override = list())
 \item{path}{Path to the markdown draft (with YAML frontmatter).}
 
 \item{to_self}{Logical. If \code{TRUE}, address the message to the sender and
-drop \code{cc}, \code{bcc} and \code{thread_id}, so it reaches nobody else. Default
-\code{FALSE}. Caps the recipients; does not stop the send.}
+drop \code{cc}, \code{bcc} and \code{thread_id}, so it reaches nobody else. The sender
+is the configured one (\code{getOption("mc.from")} or \code{MC_FROM}), or \code{from} in
+\code{override}, never the file's \code{from}. Default \code{FALSE}. Caps the
+recipients; does not stop the send.}
 
 \item{override}{Named list of arguments to override frontmatter values
 at call time (e.g. \code{list(subject = "New subject")}). Overrides merge
@@ -32,6 +34,24 @@ Sends. To produce a Gmail draft for review instead, use \code{\link[=mc_md_draft
 
 Required frontmatter fields: \code{to}, \code{subject}. Missing either triggers an
 error that names the file.
+
+A file may set \code{to}, \code{subject}, \code{cc}, \code{bcc}, \code{from}, \code{thread_id},
+\code{attachments}, \code{inline_images}, \code{labels} and \code{sig}, and \code{draft_id}, which
+only \code{\link[=mc_md_draft]{mc_md_draft()}} uses. \code{labels} takes your own labels, not Gmail's
+(\code{TRASH}, \code{INBOX}). In \code{cc}, \code{bcc}, \code{attachments}, \code{inline_images} and
+\code{labels} an empty list (\verb{attachments: []}) is the same as leaving the field
+out.
+
+\code{to_self}, \code{send_at}, \code{scheduler}, \code{labels_create}, \code{html} and \code{sig_path}
+are for the caller to decide, so a file that sets one stops the call, as do
+the old names \code{draft} and \code{test}. Pass them in the call. Any other field,
+such as \code{status}, is ignored.
+
+The header starts at the first line that is not blank and ends at the next
+\verb{---} line. One that is never closed, or has other text above it, is an
+error.
+
+The files in the message, and any \code{cc} and \code{bcc}, are printed before it goes.
 }
 \examples{
 \dontrun{

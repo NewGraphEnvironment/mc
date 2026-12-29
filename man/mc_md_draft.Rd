@@ -10,8 +10,10 @@ mc_md_draft(path, to_self = FALSE, override = list())
 \item{path}{Path to the markdown draft (with YAML frontmatter).}
 
 \item{to_self}{Logical. If \code{TRUE}, address the message to the sender and
-drop \code{cc}, \code{bcc} and \code{thread_id}, so it reaches nobody else. Default
-\code{FALSE}. Caps the recipients; does not stop the send.}
+drop \code{cc}, \code{bcc} and \code{thread_id}, so it reaches nobody else. The sender
+is the configured one (\code{getOption("mc.from")} or \code{MC_FROM}), or \code{from} in
+\code{override}, never the file's \code{from}. Default \code{FALSE}. Caps the
+recipients; does not stop the send.}
 
 \item{override}{Named list of arguments to override frontmatter values
 at call time (e.g. \code{list(subject = "New subject")}). Overrides merge
@@ -30,14 +32,15 @@ frontmatter at the top of a markdown draft and dispatches to \code{\link[=mc_dra
 Drafts only. Nothing passed here sends — use \code{\link[=mc_md_send]{mc_md_send()}} to deliver.
 
 Required frontmatter fields: \code{to}, \code{subject}. Missing either triggers an
-error that names the file.
+error that names the file. \code{\link[=mc_md_send]{mc_md_send()}} lists every field a file may set.
 
 The file keeps track of its own draft. When a draft is created, its id is
 written into the frontmatter as \verb{draft_id:} (that one line is added or
 changed; the rest of the file is left as it was). Running the same file
 again replaces that draft in place, and only that draft. If the draft has
 since been sent or deleted, a new one is created and its id written in.
-Delete the \verb{draft_id:} line to start a fresh draft. Replacing overwrites
+Delete the \verb{draft_id:} line, or pass \code{override = list(draft_id = NULL)}, to
+start a fresh draft. Replacing overwrites
 the draft as it stands in Gmail, including any edits made there.
 
 With \code{to_self = TRUE} the draft is a separate test copy: the file's

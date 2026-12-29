@@ -60,6 +60,11 @@ mc_thread_modify <- function(thread_id, add = NULL, remove = NULL,
     stop("Provide at least one of `add` or `remove`.", call. = FALSE)
   }
 
+  # Before a label is made: a name in `remove` that does not exist stops the
+  # call, and would otherwise leave the new labels in `add` behind.
+  if (create_missing && !is.null(add) && any(!toupper(remove) %in% system_labels())) {
+    resolve_label_names(remove, fetch_user_labels())
+  }
   if (create_missing && !is.null(add)) {
     mc_label_ensure(add)
   }

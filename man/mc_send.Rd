@@ -73,8 +73,9 @@ image the HTML never references is a warning. Kept when
 resolve against the working directory, and a scheduled send reads the
 files when it fires, as for \code{attachments}.}
 
-\item{labels}{Optional character vector of Gmail label names to apply
-to the resulting thread. Applied via \code{\link[=mc_thread_modify]{mc_thread_modify()}} after a
+\item{labels}{Optional character vector of your own Gmail label names to
+apply to the resulting thread. Gmail's own (\code{TRASH}, \code{INBOX}) are an
+error; use \code{\link[=mc_thread_modify]{mc_thread_modify()}} for those. Applied via \code{\link[=mc_thread_modify]{mc_thread_modify()}} after a
 successful send.}
 
 \item{labels_create}{Logical. When \code{TRUE} (default), missing user

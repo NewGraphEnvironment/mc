@@ -76,3 +76,22 @@ test_that("mc_label_ensure no-ops on empty input without fetching labels", {
   res <- mc_label_ensure(character(0))
   expect_equal(res, character(0))
 })
+
+test_that("no label is made when another name in the call is bad", {
+  created <- character(0)
+  local_mocked_bindings(
+    gm_labels = function() list(labels = list(list(id = "Label_1", name = "foo", type = "user"))),
+    gm_create_label = function(name, ...) {
+      created <<- c(created, name)
+      list()
+    },
+    .package = "gmailr"
+  )
+  expect_error(mc_label_ensure(c("new", "")), "empty name")
+  expect_error(mc_label_ensure(c("new", NA)), "empty name")
+  expect_error(
+    mc_thread_modify("t1", add = "new", remove = "no-such", create_missing = TRUE),
+    "Label\\(s\\) not found: \"no-such\""
+  )
+  expect_equal(created, character(0))
+})

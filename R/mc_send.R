@@ -47,8 +47,9 @@
 #'   (`inline_images:` then `  card: fig/card.png`), not a list. Paths
 #'   resolve against the working directory, and a scheduled send reads the
 #'   files when it fires, as for `attachments`.
-#' @param labels Optional character vector of Gmail label names to apply
-#'   to the resulting thread. Applied via [mc_thread_modify()] after a
+#' @param labels Optional character vector of your own Gmail label names to
+#'   apply to the resulting thread. Gmail's own (`TRASH`, `INBOX`) are an
+#'   error; use [mc_thread_modify()] for those. Applied via [mc_thread_modify()] after a
 #'   successful send.
 #' @param labels_create Logical. When `TRUE` (default), missing user
 #'   labels in `labels` are auto-created via [mc_label_ensure()].

@@ -62,6 +62,17 @@ mc_deliver <- function(path = NULL,
   chk::chk_null_or(thread_id, vld = chk::vld_string)
   chk::chk_null_or(draft_id, vld = chk::vld_string)
   chk::chk_flag(.draft)
+  if (length(to) == 0) stop("`to` must name at least one recipient.", call. = FALSE)
+  if (length(cc) == 0) cc <- NULL
+  if (length(bcc) == 0) bcc <- NULL
+  addresses <- list(to = to, cc = cc, bcc = bcc, from = from)
+  empty <- names(addresses)[vapply(addresses, function(v) anyNA(v) || !all(nzchar(trimws(v))), NA)]
+  if (length(empty)) {
+    stop("Empty address in: ", paste(empty, collapse = ", "), call. = FALSE)
+  }
+  if (!is.null(thread_id) && !nzchar(trimws(thread_id))) {
+    stop("`thread_id` must not be empty. Leave it out to start a new thread.", call. = FALSE)
+  }
   if (identical(draft_id, "")) stop("`draft_id` must not be empty.", call. = FALSE)
   if (!is.null(draft_id) && !.draft) {
     stop("`draft_id` applies to drafts only.", call. = FALSE)
@@ -74,6 +85,17 @@ mc_deliver <- function(path = NULL,
   chk::chk_null_or(labels, vld = chk::vld_character)
   chk::chk_flag(labels_create)
   chk::chk_null_or(html, vld = chk::vld_string)
+  # Each of these is one line of the message
+  headers <- list(to = to, cc = cc, bcc = bcc, from = from, subject = subject)
+  broken <- names(headers)[vapply(headers, function(v) any(grepl("[\r\n]", v)), NA)]
+  if (length(broken)) stop("Line break in: ", paste(broken, collapse = ", "), call. = FALSE)
+  if (anyNA(labels) || !all(nzchar(trimws(labels)))) {
+    stop("`labels` must not hold an empty name.", call. = FALSE)
+  }
+  if (any(toupper(labels) %in% system_labels())) {
+    stop("`labels` takes your own labels. For TRASH, INBOX and the like, use ",
+         "mc_thread_modify().", call. = FALSE)
+  }
 
   # Validate attachment files exist
   if (!is.null(attachments)) {
@@ -97,6 +119,12 @@ mc_deliver <- function(path = NULL,
   }
 
   check_inline_images(inline_images, html)
+
+  # Before the scheduling branch, so the caller of a scheduled send sees it too
+  files <- c(attachments, inline_images)
+  if (length(files)) message("Files in this message: ", paste(files, collapse = ", "))
+  copies <- if (!to_self) c(cc, bcc)
+  if (length(copies)) message("Copies to: ", paste(copies, collapse = ", "))
 
   # Scheduled send — defer to backend dispatcher
   if (!is.null(send_at)) {

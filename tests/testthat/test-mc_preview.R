@@ -148,3 +148,22 @@ test_that("the preview rewrites images in a body that is not valid UTF-8", {
   out <- suppressWarnings(mc:::preview_inline_images(html, list(card = img)))
   expect_match(out, mc:::file_url(img), fixed = TRUE)
 })
+
+test_that("the preview shows the sender, labels and draft id, and no signature when off", {
+  draft <- withr::local_tempfile(fileext = ".md", lines = c(
+    "---", "to: a@x.com", "subject: Hi", "from: me@x.com", "labels: [project-x, urgent]",
+    "draft_id: r-123", "sig: false", "---", "Body"
+  ))
+  html <- paste(readLines(mc_preview(draft, path = withr::local_tempfile(), open = FALSE)),
+                collapse = "\n")
+  expect_match(html, "From</th>.*me@x.com")
+  expect_match(html, "Labels</th>.*project-x, urgent")
+  expect_match(html, "Draft</th>.*r-123")
+  expect_no_match(html, mc_sig(), fixed = TRUE)
+  plain <- withr::local_tempfile(fileext = ".md",
+                                 lines = c("---", "to: a@x.com", "subject: Hi", "---", "Body"))
+  html <- paste(readLines(mc_preview(plain, path = withr::local_tempfile(), open = FALSE)),
+                collapse = "\n")
+  expect_match(html, "(your default)", fixed = TRUE)
+  expect_match(html, "Al Irvine")
+})
