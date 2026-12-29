@@ -306,7 +306,8 @@ starts_with_header <- function(lines, template) {
   close <- which(is_md_rule(lines))[1]
   block <- if (!is.na(close)) read_block(lines[seq_len(close - 1)])
   if (!is.null(block) && any(tolower(names(block$meta)) %in% md_fields())) return(TRUE)
-  first <- first_paragraph(lines)
+  # A comment or a title may come before the fields
+  first <- first_paragraph(lines[!grepl("^\\s*#", lines, perl = TRUE)])
   if (template) return(sum(is_md_key(first)) > 1 && any(is_md_key(first) & is_md_field(first)))
   if (is.null(block)) names_field(first) else block$kind %in% c("template", "unreadable")
 }
