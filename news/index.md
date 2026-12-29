@@ -1,6 +1,6 @@
 # Changelog
 
-## mc 0.5.1.9000
+## mc 0.6.0
 
 ### Behaviour change
 
@@ -16,22 +16,17 @@
   and `to_self`.
   [`?mc_md_send`](https://newgraphenvironment.github.io/mc/reference/mc_md_send.md)
   lists the fields a file may set.
-
 - `to_self = TRUE` uses the configured sender, or `from` in `override`,
   not the file’s `from`.
-
 - `labels` takes user labels only. For `TRASH`, `INBOX` and the like,
   use
   [`mc_thread_modify()`](https://newgraphenvironment.github.io/mc/reference/mc_thread_modify.md).
   A send already waiting with one of those fails at its time; schedule
   it again.
-
 - An empty address, an empty `thread_id` and a line break in an address
   or the subject are errors, and so is an empty `to_self`, `from` or
   `send_at` in `override`.
-
 - `~/.mc` has mode 0700.
-
 - `scheduler` with an empty `send_at` is an error in
   [`mc_send()`](https://newgraphenvironment.github.io/mc/reference/mc_send.md);
   it sent at once before.
@@ -43,6 +38,13 @@
   late, and
   **[`mc_unschedule()`](https://newgraphenvironment.github.io/mc/reference/mc_unschedule.md)
   cancels one**.
+- **[`mc_thread_read()`](https://newgraphenvironment.github.io/mc/reference/mc_thread_read.md)
+  says whose a message is.** New columns: `mine`, `location`
+  (`"mailbox"`, `"spam"` or `"trash"`) and `note`, which says when text
+  was hidden or was not read, when a message has no text, and when the
+  plain and formatted versions have different words.
+  [`mc_thread_body_latest()`](https://newgraphenvironment.github.io/mc/reference/mc_thread_body_latest.md)
+  gains `mine = TRUE`, for the latest message you sent.
 - The send log records more of what happens to a scheduled send: a file
   that cannot be read, warnings such as a label that was not applied,
   and the address a copy to self went to. A send that fails or is
@@ -69,6 +71,10 @@
   of the next.
 - A log that cannot be written no longer stops a scheduled send, or
   marks one that went as failed.
+- [`mc_thread_read()`](https://newgraphenvironment.github.io/mc/reference/mc_thread_read.md)
+  no longer takes an attached text file for the body, reads a body Gmail
+  keeps apart, joins the parts of a message in order, and leaves out the
+  hidden text of an HTML part. This adds xml2 to the packages mc needs.
 - No label is created when another name in the same call is empty or
   unknown.
 

@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">mc</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.5.1.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,20 +36,27 @@
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="0.5.1.9000" id="mc-0519000">mc 0.5.1.9000<a class="anchor" aria-label="anchor" href="#mc-0519000"></a></h2>
+<h2 class="pkg-version" data-toc-text="0.6.0" id="mc-060">mc 0.6.0<a class="anchor" aria-label="anchor" href="#mc-060"></a></h2>
 <div class="section level3">
-<h3 id="behaviour-change-0-5-1-9000">Behaviour change<a class="anchor" aria-label="anchor" href="#behaviour-change-0-5-1-9000"></a></h3>
-<ul><li><p><strong>A markdown file sets message fields, not options.</strong> <code><a href="../reference/mc_md_draft.html">mc_md_draft()</a></code> and <code><a href="../reference/mc_md_send.html">mc_md_send()</a></code> stop on <code>to_self</code>, <code>send_at</code>, <code>scheduler</code>, <code>labels_create</code>, <code>html</code> and <code>sig_path</code> in a file, which were ignored before (<code>sig_path</code> was read). Pass them in the call. They stop on the old names <code>draft</code> and <code>test</code> too: use <code><a href="../reference/mc_md_draft.html">mc_md_draft()</a></code> and <code>to_self</code>. <code><a href="../reference/mc_md_send.html">?mc_md_send</a></code> lists the fields a file may set.</p></li>
-<li><p><code>to_self = TRUE</code> uses the configured sender, or <code>from</code> in <code>override</code>, not the file’s <code>from</code>.</p></li>
-<li><p><code>labels</code> takes user labels only. For <code>TRASH</code>, <code>INBOX</code> and the like, use <code><a href="../reference/mc_thread_modify.html">mc_thread_modify()</a></code>. A send already waiting with one of those fails at its time; schedule it again.</p></li>
-<li><p>An empty address, an empty <code>thread_id</code> and a line break in an address or the subject are errors, and so is an empty <code>to_self</code>, <code>from</code> or <code>send_at</code> in <code>override</code>.</p></li>
-<li><p><code>~/.mc</code> has mode 0700.</p></li>
-<li><p><code>scheduler</code> with an empty <code>send_at</code> is an error in <code><a href="../reference/mc_send.html">mc_send()</a></code>; it sent at once before.</p></li>
+<h3 id="behaviour-change-0-6-0">Behaviour change<a class="anchor" aria-label="anchor" href="#behaviour-change-0-6-0"></a></h3>
+<ul><li>
+<strong>A markdown file sets message fields, not options.</strong> <code><a href="../reference/mc_md_draft.html">mc_md_draft()</a></code> and <code><a href="../reference/mc_md_send.html">mc_md_send()</a></code> stop on <code>to_self</code>, <code>send_at</code>, <code>scheduler</code>, <code>labels_create</code>, <code>html</code> and <code>sig_path</code> in a file, which were ignored before (<code>sig_path</code> was read). Pass them in the call. They stop on the old names <code>draft</code> and <code>test</code> too: use <code><a href="../reference/mc_md_draft.html">mc_md_draft()</a></code> and <code>to_self</code>. <code><a href="../reference/mc_md_send.html">?mc_md_send</a></code> lists the fields a file may set.</li>
+<li>
+<code>to_self = TRUE</code> uses the configured sender, or <code>from</code> in <code>override</code>, not the file’s <code>from</code>.</li>
+<li>
+<code>labels</code> takes user labels only. For <code>TRASH</code>, <code>INBOX</code> and the like, use <code><a href="../reference/mc_thread_modify.html">mc_thread_modify()</a></code>. A send already waiting with one of those fails at its time; schedule it again.</li>
+<li>An empty address, an empty <code>thread_id</code> and a line break in an address or the subject are errors, and so is an empty <code>to_self</code>, <code>from</code> or <code>send_at</code> in <code>override</code>.</li>
+<li>
+<code>~/.mc</code> has mode 0700.</li>
+<li>
+<code>scheduler</code> with an empty <code>send_at</code> is an error in <code><a href="../reference/mc_send.html">mc_send()</a></code>; it sent at once before.</li>
 </ul></div>
 <div class="section level3">
-<h3 id="new-0-5-1-9000">New<a class="anchor" aria-label="anchor" href="#new-0-5-1-9000"></a></h3>
+<h3 id="new-0-6-0">New<a class="anchor" aria-label="anchor" href="#new-0-6-0"></a></h3>
 <ul><li>
 <strong><code><a href="../reference/mc_scheduled.html">mc_scheduled()</a></code> lists the scheduled sends that have not gone out</strong>, waiting, failed or late, and <strong><code><a href="../reference/mc_unschedule.html">mc_unschedule()</a></code> cancels one</strong>.</li>
+<li>
+<strong><code><a href="../reference/mc_thread_read.html">mc_thread_read()</a></code> says whose a message is.</strong> New columns: <code>mine</code>, <code>location</code> (<code>"mailbox"</code>, <code>"spam"</code> or <code>"trash"</code>) and <code>note</code>, which says when text was hidden or was not read, when a message has no text, and when the plain and formatted versions have different words. <code><a href="../reference/mc_thread_body_latest.html">mc_thread_body_latest()</a></code> gains <code>mine = TRUE</code>, for the latest message you sent.</li>
 <li>The send log records more of what happens to a scheduled send: a file that cannot be read, warnings such as a label that was not applied, and the address a copy to self went to. A send that fails or is skipped stays in <code><a href="../reference/mc_scheduled.html">mc_scheduled()</a></code>, but for one with <code>scheduler = "callr"</code>, which is in the log only.</li>
 <li>The preview shows From, Labels and Draft, and leaves the signature out when the file says <code>sig: false</code>.</li>
 <li>The files in a message, and its <code>cc</code> and <code>bcc</code>, are printed before it goes.</li>
@@ -57,13 +64,15 @@
 <code>mc_md_draft(override = list(draft_id = NULL))</code> makes a new draft from a file that already has one.</li>
 </ul></div>
 <div class="section level3">
-<h3 id="fixes-0-5-1-9000">Fixes<a class="anchor" aria-label="anchor" href="#fixes-0-5-1-9000"></a></h3>
+<h3 id="fixes-0-6-0">Fixes<a class="anchor" aria-label="anchor" href="#fixes-0-6-0"></a></h3>
 <ul><li>Frontmatter may follow blank lines and may end the file. A header with fields and no closing <code>---</code>, or with other text above it, is an error.</li>
 <li>Bytes in a markdown file that are not UTF-8 are read as Windows-1252, accents included.</li>
 <li>
 <code>attachments: []</code>, <code>cc: []</code> and <code>bcc: []</code> in frontmatter mean none (<a href="https://github.com/NewGraphEnvironment/mc/issues/58" class="external-link">#58</a>).</li>
 <li>A scheduled send is reported as scheduled only once the scheduler has it, and on macOS one set for the current minute goes out at the start of the next.</li>
 <li>A log that cannot be written no longer stops a scheduled send, or marks one that went as failed.</li>
+<li>
+<code><a href="../reference/mc_thread_read.html">mc_thread_read()</a></code> no longer takes an attached text file for the body, reads a body Gmail keeps apart, joins the parts of a message in order, and leaves out the hidden text of an HTML part. This adds xml2 to the packages mc needs.</li>
 <li>No label is created when another name in the same call is empty or unknown.</li>
 </ul></div>
 </div>
