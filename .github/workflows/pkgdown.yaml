@@ -18,4 +18,4 @@ jobs:
   pkgdown:
     permissions:
       contents: write
-    uses: NewGraphEnvironment/flows/.github/workflows/r-pkgdown.yaml@v1
+    uses: NewGraphEnvironment/flows/.github/workflows/r-pkgdown.yaml@3c5db1c0282bb01f61cef121db4514ed37e61b13
