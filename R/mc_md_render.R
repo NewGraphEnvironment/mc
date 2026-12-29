@@ -116,9 +116,9 @@ read_md <- function(path) {
 #' the lines between are:
 #' - Keys and values, or nothing: a header.
 #' - Lines of the email template (`**To:** ...`): a header with no fields.
-#' - Anything else is text between two rules, unless it sets one of
-#'   `md_fields()` or starts with a key. Then it is a header that was not
-#'   closed or is not valid YAML, and that is an error.
+#' - Anything else is text between two rules, unless it names one of
+#'   `md_fields()` with a colon or starts with a key. Then it is a header that
+#'   was not closed or is not valid YAML, and that is an error.
 #'
 #' @param md Character string of raw markdown.
 #' @return `NULL` when `md` has no header, else a list with `meta`, `body`, and
@@ -127,31 +127,26 @@ read_md <- function(path) {
 split_md_header <- function(md) {
   lines <- md_lines(md)
   open <- which(!is_blank(lines))[1]
-  if (is.na(open) || !is_md_rule(sub("^\\s+", "", lines[open], perl = TRUE))) return(NULL)
+  if (is.na(open) || !is_md_rule(sub("^[\\s\u00a0]+", "", lines[open], perl = TRUE))) return(NULL)
 
   after <- seq_along(lines)[-seq_len(open)]
   close <- after[is_md_rule(lines[after])][1]
   if (is.na(close)) {
-    if (!any(is_md_field(lines[after]))) return(NULL)
+    if (!any(is_md_field(lines[after])) && !names_field(first_paragraph(lines[after]))) return(NULL)
     stop("The header opened by `---` is never closed. Add a `---` line after ",
-         "its last field.", call. = FALSE)
+         "its last field. ", if_text(), call. = FALSE)
   }
 
-  block <- lines[after[after < close]]
-  yaml <- read_header_yaml(block)
-  if (!yaml$is_map) {
-    filled <- block[!is_blank(block)]
-    template <- all(grepl("^\\s*\\*\\*[^*]+\\*\\*", filled, perl = TRUE)) && any(is_md_field(filled))
-    if (!template) {
-      starts_with_key <- isTRUE(is_md_key(grep("^\\s*#", filled, value = TRUE, invert = TRUE, perl = TRUE))[1])
-      if (!any(is_md_field(filled)) && !starts_with_key) return(NULL)
-      stop("The lines between the first two `---` are not a header mc can read",
-           if (!is.null(yaml$error)) paste0(" (", yaml$error, ")"),
-           ". If the header has no `---` after its last field, add one.", call. = FALSE)
-    }
+  block <- read_block(lines[after[after < close]])
+  # Below a blank line, `# Welcome` between two rules is a heading
+  if (block$kind == "comments" && open > 1) return(NULL)
+  if (block$kind == "text") return(NULL)
+  if (block$kind == "unreadable") {
+    stop("The lines between the first two `---` are not a header mc can read",
+         if (!is.null(block$error)) paste0(" (", block$error, ")"),
+         ". If the header has no `---` after its last field, add one. ", if_text(), call. = FALSE)
   }
-
-  list(meta = yaml$meta, body = md_body(lines[after[after > close]]), open = open, close = close)
+  list(meta = block$meta, body = md_body(lines[after[after > close]]), open = open, close = close)
 }
 
 
@@ -164,13 +159,16 @@ md_body <- function(lines) {
 }
 
 
-#' Read the lines of a header as YAML (internal)
+#' What the lines before a closing `---` are (internal)
 #'
-#' `!expr` is read as text.
-#' @return List: `is_map`, whether they are keys and values or empty, `meta`,
-#'   the values (an empty list when not), and `error`, YAML's message or `NULL`.
+#' The one verdict on a block, for a header at the top of a file and for one
+#' with something above it. `!expr` is read as text.
+#' @return List: `kind`, one of `"map"` (keys and values, or nothing),
+#'   `"comments"` (nothing but `#` lines), `"template"` (`**To:** ...` lines),
+#'   `"unreadable"` (a header YAML cannot read) and `"text"`; `meta`, the
+#'   values of a map, else an empty list; and `error`, YAML's message or `NULL`.
 #' @noRd
-read_header_yaml <- function(lines) {
+read_block <- function(lines) {
   error <- NULL
   meta <- tryCatch(
     suppressWarnings(yaml::yaml.load(paste(lines, collapse = "\n"), eval.expr = FALSE)),
@@ -179,9 +177,26 @@ read_header_yaml <- function(lines) {
       NULL
     }
   )
-  is_map <- is.null(error) && (is.null(meta) || (is.list(meta) && !is.null(names(meta))))
-  list(is_map = is_map, meta = if (is_map && length(meta)) meta else list(), error = error)
+  filled <- lines[!is_blank(lines)]
+  comment <- grepl("^\\s*#", filled, perl = TRUE)
+  kind <- if (is.null(error) && is.null(meta)) {
+    if (length(filled)) "comments" else "map"
+  } else if (is.null(error) && is.list(meta) && !is.null(names(meta))) {
+    "map"
+  } else if (all(grepl("^\\s*\\*\\*[^*]+\\*\\*", filled, perl = TRUE)) && any(is_md_field(filled))) {
+    "template"
+  } else if (names_field(filled) || isTRUE(is_md_key(filled[!comment])[1])) {
+    "unreadable"
+  } else {
+    "text"
+  }
+  list(kind = kind, meta = if (kind == "map" && length(meta)) meta else list(), error = error)
 }
+
+
+#' What to do when lines taken for a header are text (internal)
+#' @noRd
+if_text <- function() "If those lines are text, write `\\:` for their colons."
 
 
 #' The lines of a text, an empty last one included (internal)
@@ -225,6 +240,26 @@ is_md_field <- function(lines) {
 }
 
 
+#' Is one of `md_fields()` named with a colon anywhere in these lines? (internal)
+#'
+#' Wider than `is_md_field()`, for lines YAML cannot read: `{to: a, bcc: b`,
+#' `- to: a`, and YAML's `? to`.
+#' @noRd
+names_field <- function(lines) {
+  fields <- paste0("[\"'*]*(?:", paste(md_fields(), collapse = "|"), ")[\"'*]*")
+  any(grepl(paste0("(?:^|[^\\w.@-]|^\\s*-)", fields, "\\s*:|^\\s*\\?\\s*", fields, "\\s*$"),
+            lines, ignore.case = TRUE, perl = TRUE))
+}
+
+
+#' The first paragraph of a text (internal)
+#' @noRd
+first_paragraph <- function(lines) {
+  lines <- lines[cumsum(!is_blank(lines)) > 0]
+  lines[cumsum(is_blank(lines)) == 0]
+}
+
+
 #' Strip the header above the first `---` separator in markdown
 #'
 #' Handles two header styles:
@@ -244,35 +279,36 @@ strip_md_header <- function(md) {
   # A lone `---` on the first line, above plain text
   if (is_md_rule(md_lines(md)[1])) return(md)
   lines <- md_lines(md)
-  # A line that ends in `---`, with a line after it
-  rule <- grep("---[\\s\u00a0]*$", lines[-length(lines)], perl = TRUE)[1]
+  # A line that ends in `---`
+  rule <- grep("---[\\s\u00a0]*$", lines, perl = TRUE)[1]
   if (is.na(rule)) return(md)
-  body <- md_body(lines[-seq_len(rule)])
-  if (starts_with_header(body)) {
+  template <- any(is_md_field(lines[seq_len(rule)]))
+  # Text that ends in a rule, and no header
+  if (rule == length(lines) && !template) return(md)
+  below <- lines[-seq_len(rule)]
+  if (starts_with_header(below, template)) {
     stop("The header has something above its opening `---`. Only blank lines ",
-         "may come before it. If those lines are text, write `\\:` for their colons.",
-         call. = FALSE)
+         "may come before it. ", if_text(), call. = FALSE)
   }
-  body
+  md_body(below)
 }
 
 
-#' Does a text start with the fields of a header? (internal)
+#' Does the text below the first `---` start with a header? (internal)
 #'
-#' Either YAML with one of `md_fields()` up to the next `---`, or a first
-#' paragraph of two or more keys, one of them such a field. One line that only
-#' looks like a field (`To: all staff`) is text.
+#' It does when `split_md_header()` would take it, or stop on it, at the top of
+#' a file. Below the template's own fields it is the message, which may start
+#' `To: all staff`, so there only YAML with one of `md_fields()`, or a paragraph
+#' of two or more keys, counts.
+#' @param template Does the text above the `---` set one of `md_fields()`?
 #' @noRd
-starts_with_header <- function(text) {
-  lines <- md_lines(text)
+starts_with_header <- function(lines, template) {
   close <- which(is_md_rule(lines))[1]
-  if (!is.na(close)) {
-    meta <- read_header_yaml(lines[seq_len(close - 1)])$meta
-    if (any(tolower(names(meta)) %in% md_fields())) return(TRUE)
-  }
-  lines <- lines[cumsum(!is_blank(lines)) > 0]
-  first <- lines[cumsum(is_blank(lines)) == 0]
-  sum(is_md_key(first)) > 1 && any(is_md_key(first) & is_md_field(first))
+  block <- if (!is.na(close)) read_block(lines[seq_len(close - 1)])
+  if (!is.null(block) && any(tolower(names(block$meta)) %in% md_fields())) return(TRUE)
+  first <- first_paragraph(lines)
+  if (template) return(sum(is_md_key(first)) > 1 && any(is_md_key(first) & is_md_field(first)))
+  if (is.null(block)) names_field(first) else block$kind %in% c("template", "unreadable")
 }
 
 

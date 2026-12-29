@@ -59,6 +59,7 @@ test_that("the header is settings and not body, wherever it starts and ends", {
     a_line_of_one_space_first = paste0(" \n", header, "\nBody"),
     a_no_break_space_first = paste0("\u00a0\n", header, "\nBody"),
     a_space_before_the_dashes = paste0(" ", header, "\nBody"),
+    a_no_break_space_before_the_dashes = paste0("\u00a0", header, "\nBody"),
     a_byte_order_mark = c(bom, charToRaw(paste0(header, "\nBody"))),
     crlf = gsub("\n", "\r\n", paste0(header, "\nBody"), fixed = TRUE),
     not_utf8 = c(charToRaw(paste0(header, "\nCaf")), as.raw(0xe9)),
@@ -79,7 +80,8 @@ test_that("a header that is not closed, or not at the top, stops the call", {
     "---\nto: a@x.com\nsubject: Hi\n\nBody",
     "---\n  to: a@x.com\n\nBody",
     "---\n\"to\": a@x.com\n\nBody",
-    "---\n**To:** a@x.com\n\nBody"
+    "---\n**To:** a@x.com\n\nBody",
+    "---\n{to: a@x.com, bcc: b@x.com}\n\nBody"
   )
   for (text in shapes) {
     p <- write_raw(text)
@@ -96,6 +98,10 @@ test_that("a header that is not closed, or not at the top, stops the call", {
                  "---\nto: a@x.com\nsubject: [Hi\n---\nBody",
                  "---\n# note\nstatus: [ready\nowner: me\n---\nBody",
                  "---\nFor Pat\nto: a@x.com\n---\nBody",
+                 "---\n{to: a@x.com, subject: Re: Hi, bcc: b@x.com}\n---\nBody",
+                 "---\n- to: a@x.com\n- bcc: b@x.com\n---\nBody",
+                 "---\n- **To:** a@x.com\n---\nBody",
+                 "---\n? to\n: a@x.com\nsubject: [Hi\n---\nBody",
                  "---\nto: a@x.com\nto: b@x.com\n---\nBody")) {
     p <- write_raw(text)
     expect_error(render(p), "not a header mc can read", info = text)
@@ -105,7 +111,12 @@ test_that("a header that is not closed, or not at the top, stops the call", {
   for (text in c("<!-- note -->\n---\nto: a@x.com\n---\nBody",
                  "<!-- note -->\n---\nstatus: ready\nto: a@x.com\nbcc: b@x.com\n---\nBody",
                  "<!-- note -->\n---\n# envelope\nto: a@x.com\n---\nBody",
-                 "<!-- note -->\n---\nstatus: ready\nto: a@x.com\n\nBody")) {
+                 "<!-- note -->\n---\nstatus: ready\nto: a@x.com\n\nBody",
+                 "# Title\n\n---\n\n**To:** a@x.com\n\n**Bcc:** b@x.com\n\n---\n\nBody",
+                 "note\n---\nto: [a@x.com\n---\nBody",
+                 "note\n---\n{to: a@x.com, subject: Re: Hi}\n---\nBody",
+                 "note\n---\n**To:** a@x.com\n\nBody",
+                 "# Title\n**To:** x\n---\nto: a@x.com\nbcc: b@x.com\n---\nBody")) {
     expect_error(render(write_raw(text)), "something above its opening", info = text)
   }
 })
@@ -144,6 +155,16 @@ test_that("text below the template's header may open like a field", {
   }
   expect_match(render(write_raw(paste0(top, "\n\nTo\\: all\n---\nBody"))), "To: all")
   expect_equal(render(write_raw(paste0(top, "\u00a0\nBody"))), "<p>Body</p>\n")
+})
+
+test_that("the template's header may end the file, and a text may end in a rule", {
+  expect_equal(render(write_raw("# Title\n\n**To:** a@x.com\n\n**Bcc:** b@x.com\n\n---\n")), "")
+  expect_match(render(write_raw("Hello\n\nBody\n\n---\n")), "Hello.*Body")
+})
+
+test_that("a heading between two rules is a comment on the first line only", {
+  expect_equal(render(write_raw("---\n# Welcome\n---\nBody")), "<p>Body</p>\n")
+  expect_match(render(write_raw("\n---\n# Welcome\n---\nBody")), "Welcome.*Body")
 })
 
 test_that("a byte that is not UTF-8 is read as Windows-1252, and the rest is kept", {
