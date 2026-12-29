@@ -22,9 +22,11 @@ sender wrote, not proof of who they are.}
 mailbox, by Gmail's own \code{SENT} and \code{DRAFT} labels.}
 \item{\code{location}}{\code{"mailbox"}, \code{"spam"} or \code{"trash"}.}
 \item{\code{note}}{What the body does not show: hidden text that was left out,
-text that could not be read, or two versions where one has words the other
-lacks (the order of the words, signs, and where the formatted one's
-links go, are not compared). \code{""} when there is nothing to say.}
+text that could not be read, the types of parts that are not read (an
+attached message, an invitation, an encrypted part), a message with no
+text, or two versions where one has words the other lacks (the order of
+the words, signs, and where the formatted one's links go, are not
+compared). \code{""} when there is nothing to say.}
 \item{\code{status}}{With \code{drafts = TRUE} only: \code{"sent"} or \code{"draft"}.}
 }
 }

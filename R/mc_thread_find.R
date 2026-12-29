@@ -108,9 +108,11 @@ mc_thread_find <- function(query, n = 5, after = NULL, before = NULL) {
 #'       mailbox, by Gmail's own `SENT` and `DRAFT` labels.}
 #'     \item{`location`}{`"mailbox"`, `"spam"` or `"trash"`.}
 #'     \item{`note`}{What the body does not show: hidden text that was left out,
-#'       text that could not be read, or two versions where one has words the other
-#'       lacks (the order of the words, signs, and where the formatted one's
-#'       links go, are not compared). `""` when there is nothing to say.}
+#'       text that could not be read, the types of parts that are not read (an
+#'       attached message, an invitation, an encrypted part), a message with no
+#'       text, or two versions where one has words the other lacks (the order of
+#'       the words, signs, and where the formatted one's links go, are not
+#'       compared). `""` when there is nothing to say.}
 #'     \item{`status`}{With `drafts = TRUE` only: `"sent"` or `"draft"`.}
 #'   }
 #'
@@ -269,10 +271,10 @@ strip_quoted <- function(text) {
   keep <- !grepl("^>", lines)
   lines <- lines[keep]
   while (length(lines) > 0 &&
-           grepl("^On .* wrote:$", trimws(lines[length(lines)]))) {
+           grepl("^On .* wrote:$", trim_ends(lines[length(lines)]))) {
     lines <- lines[-length(lines)]
   }
-  trimws(paste(lines, collapse = "\n"))
+  trim_ends(paste(lines, collapse = "\n"))
 }
 
 

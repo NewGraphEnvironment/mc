@@ -6,14 +6,13 @@
 * `to_self = TRUE` uses the configured sender, or `from` in `override`, not the file's `from`.
 * `labels` takes user labels only. For `TRASH`, `INBOX` and the like, use `mc_thread_modify()`. A send already waiting with one of those fails at its time; schedule it again.
 * An empty address, an empty `thread_id` and a line break in an address or the subject are errors, and so is an empty `to_self`, `from` or `send_at` in `override`.
-
 * `~/.mc` has mode 0700.
 * `scheduler` with an empty `send_at` is an error in `mc_send()`; it sent at once before.
 
 ## New
 
 * **`mc_scheduled()` lists the scheduled sends that have not gone out**, waiting, failed or late, and **`mc_unschedule()` cancels one**.
-* **`mc_thread_read()` says whose a message is.** New columns: `mine`, `location` (`"mailbox"`, `"spam"` or `"trash"`) and `note`, which says when text was hidden or could not be read, and when the plain and formatted versions have different words. `mc_thread_body_latest()` gains `mine = TRUE`, for the latest message you sent.
+* **`mc_thread_read()` says whose a message is.** New columns: `mine`, `location` (`"mailbox"`, `"spam"` or `"trash"`) and `note`, which says when text was hidden or was not read, when a message has no text, and when the plain and formatted versions have different words. `mc_thread_body_latest()` gains `mine = TRUE`, for the latest message you sent.
 * The send log records more of what happens to a scheduled send: a file that cannot be read, warnings such as a label that was not applied, and the address a copy to self went to. A send that fails or is skipped stays in `mc_scheduled()`, but for one with `scheduler = "callr"`, which is in the log only.
 * The preview shows From, Labels and Draft, and leaves the signature out when the file says `sig: false`.
 * The files in a message, and its `cc` and `bcc`, are printed before it goes.

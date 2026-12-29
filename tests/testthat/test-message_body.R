@@ -48,7 +48,7 @@ test_that("the plain version is the body, wherever it is nested", {
     part("multipart/related", parts = list(alt, part("image/jpeg", "x", filename = "a.jpg")))
   ))
   expect_equal(out, list(text = "nested body", note = ""))
-  expect_equal(mc:::message_body(list(payload = NULL)), list(text = "", note = ""))
+  expect_equal(mc:::message_body(list(payload = NULL)), list(text = "", note = "no text was found in the message"))
 })
 
 test_that("an attached file is never the body", {
@@ -131,7 +131,7 @@ test_that("text a person sees stays, and nothing is said of it", {
   expect_equal(out, list(text = "seen", note = ""))
 })
 
-test_that("a size relative to nothing is nothing, and a page cannot set mc's marks", {
+test_that("a size relative to nothing is nothing, and attributes mc sets are its own", {
   for (size in c("100%", "1em", "inherit", "larger")) {
     out <- body_of("text/html", paste0("<p>Hello</p><div style='font-size:0'><b style='font-size:", size, "'>UNSEEN</b></div>"))
     expect_equal(out, list(text = "Hello", note = "hidden text was left out"), info = size)
@@ -165,8 +165,8 @@ test_that("two versions that differ are said to differ, and by how much", {
   alt <- function(plain, html) {
     body_of("multipart/alternative", parts = list(part("text/plain", plain), part("text/html", html)))
   }
-  out <- alt("Pay account 111", "<p>Pay account 222 today</p>")
-  expect_equal(out$text, "Pay account 111")
+  out <- alt("See room 111", "<p>See room 222 today</p>")
+  expect_equal(out$text, "See room 111")
   expect_match(out$note, "1 word\\(s\\) the formatted one lacks, which has 2 of its own")
   # Hidden in the formatted one, so a person does not see it
   out <- alt("Hello there extra", "<p>Hello there</p><p style='display:none'>extra</p>")
@@ -184,10 +184,10 @@ test_that("words that only one version has are counted, wherever they stand", {
   alt <- function(plain, html) {
     body_of("multipart/alternative", parts = list(part("text/plain", plain), part("text/html", html)))$note
   }
-  expect_match(alt("Hi Pat\n[image: Pay 5000\nto account 99]", "<p>Hi Pat</p>"), "5 word\\(s\\) the formatted one lacks")
-  expect_match(alt("Hi https://x.y/pay-5000", "<p>Hi</p>"), "differ")
-  expect_match(alt("See https://a.example/pay", "<p>See <a href='https://b.example/pay'>https://b.example/pay</a></p>"), "differ")
-  expect_match(alt("Hi pay5000@x", "<p>Hi</p>"), "differ")
+  expect_match(alt("Hi Pat\n[image: Plan 5000\nof site 99]", "<p>Hi Pat</p>"), "5 word\\(s\\) the formatted one lacks")
+  expect_match(alt("Hi https://x.y/map-5000", "<p>Hi</p>"), "differ")
+  expect_match(alt("See https://a.example/map", "<p>See <a href='https://b.example/map'>https://b.example/map</a></p>"), "differ")
+  expect_match(alt("Hi pat5000@x", "<p>Hi</p>"), "differ")
   # What a mail program writes differently in the two is no difference
   expect_equal(alt("> 1. Open\n> 2. Close", "<ol><li>Open</li><li>Close</li></ol>"), "")
   expect_equal(alt("invoice", "<p>inv&shy;oi&#8203;ce</p>"), "")
@@ -245,6 +245,120 @@ test_that("a body is read in its own character set", {
   expect_equal(body_of("text/plain", bytes = c(0x48, 0x00, 0x69))$text, "Hi")
 })
 
+test_that("a body whose bytes pass for UTF-8 is read in the set it names", {
+  expect_equal(body_of("text/plain", bytes = c(0x1b, 0x24, 0x42, 0x32, 0x71, 0x1b, 0x28, 0x42, 0x20, 0x61),
+                       charset = "ISO-2022-JP"), list(text = "\u4f1a a", note = ""))
+  da <- list(le = c(0x34, 0x04, 0x30, 0x04, 0x20, 0x00), be = c(0x04, 0x34, 0x04, 0x30, 0x00, 0x20))
+  expect_equal(body_of("text/plain", bytes = da$le, charset = "UTF-16LE")$text, "\u0434\u0430 ")
+  for (bytes in list(da$le, da$be, c(0xff, 0xfe, da$le), c(0xfe, 0xff, da$be))) {
+    expect_equal(body_of("text/plain", bytes = bytes, charset = "utf-16")$text, "\u0434\u0430 ")
+  }
+  # Named so, and converted by the time it is read
+  expect_equal(body_of("text/plain", "Hi \u4f1a", charset = "utf-16")$text, "Hi \u4f1a")
+  expect_equal(body_of("text/plain", "Hi \u4f1a", charset = "iso-2022-jp")$text, "Hi \u4f1a")
+})
+
+test_that("a message with nothing to read, or a part that is not read, says so", {
+  footer <- part("text/plain", "A footer")
+  expect_equal(body_of("text/calendar", "BEGIN:VCALENDAR"), list(text = "", note = "not read: text/calendar"))
+  out <- body_of("multipart/mixed", parts = list(part("text/enriched", "Hi"), footer))
+  expect_equal(out, list(text = "A footer", note = "not read: text/enriched"))
+  digest <- part("multipart/digest", parts = list(part("message/rfc822"), part("message/rfc822")))
+  out <- body_of("multipart/mixed", parts = list(part("text/plain", "Today"), digest, footer))
+  expect_equal(out, list(text = "Today\nA footer", note = "not read: message/rfc822"))
+  sealed <- part("multipart/encrypted", parts = list(part("application/pgp-encrypted", "Version: 1")))
+  expect_equal(body_of("multipart/mixed", parts = list(sealed, footer))$note, "not read: multipart/encrypted")
+  expect_equal(body_of("application/pkcs7-mime", filename = "smime.p7m")$note, "not read: application/pkcs7-mime")
+  # The message itself is its text, whatever its header says
+  expect_equal(body_of("text/plain", "Hi", disposition = "attachment"), list(text = "Hi", note = ""))
+  # Pictures, spaces and an attached file alone
+  expect_match(body_of("text/html", "<img src='cid:a' alt='Plan'>")$note, "pictures and no text")
+  expect_equal(body_of("text/html", "<p>&nbsp;&#8203;</p>"), list(text = "", note = "no text was found in the message"))
+  expect_equal(body_of("text/plain", "\u200b\u00a0\n"), list(text = "", note = "no text was found in the message"))
+  # Text Gmail counts and does not give
+  lost <- part("text/plain")
+  lost$body$size <- 5
+  expect_match(mc:::message_body(list(id = "m1", payload = lost))$note, "part of the text is missing")
+})
+
+test_that("an empty body with an id beside it is fetched", {
+  local_mocked_bindings(gm_attachment = function(id, message_id, ...) list(data = b64("Fetched")), .package = "gmailr")
+  expect_equal(body_of("text/plain", "", id = "a1"), list(text = "Fetched", note = ""))
+})
+
+test_that("of several versions, the last with text is read, and another kind is no loss", {
+  alt <- function(...) body_of("multipart/alternative", parts = list(...))
+  hi <- part("text/html", "<p>Hi</p>")
+  expect_equal(alt(hi, part("text/html", "<p>&nbsp;</p>")), list(text = "Hi", note = ""))
+  expect_equal(alt(part("text/plain", "Hi"), hi, part("text/calendar", "BEGIN")), list(text = "Hi", note = ""))
+  expect_equal(alt(part("text/plain", "\u00a0"), hi), list(text = "Hi", note = ""))
+  # An attached message inside a version is still said
+  both <- part("multipart/mixed", parts = list(hi, part("message/rfc822")))
+  expect_equal(alt(part("text/plain", "Hi"), both), list(text = "Hi", note = "not read: message/rfc822"))
+  expect_equal(alt(both), list(text = "Hi", note = "not read: message/rfc822"))
+  # A later version that cannot be read
+  local_mocked_bindings(gm_attachment = function(...) stop("gone"), .package = "gmailr")
+  expect_match(alt(hi, part("text/html", id = "a1"))$note, "part of the text is missing")
+})
+
+test_that("empty spacers are not hidden text", {
+  for (spacer in c("<table><tr><td style='font-size:1px;height:20px'>&nbsp;</td></tr></table>",
+                   "<div style='font-size:0;line-height:0'>&nbsp;</div>",
+                   "<div style='height:1px;overflow:hidden'>&nbsp;</div>",
+                   "<div style='display:none'>&#8203;&zwnj;&nbsp;&#847;</div>")) {
+    expect_equal(body_of("text/html", paste0(spacer, "<p>Hi</p>")), list(text = "Hi", note = ""), info = spacer)
+  }
+})
+
+test_that("a page's own <html> and <body> can hide its text", {
+  for (html in c("<body style='display:none'>HID</body>", "<BODY hidden>HID</BODY>",
+                 "<html style='display:none'><body><p>HID</p></body></html>",
+                 "<html><head><title>t</title></head><body style='font-size:0'>HID</body>HID</html>",
+                 "<!DOCTYPE html>\n<html><body style='visibility:hidden'></div>HID</body></html>")) {
+    expect_equal(body_of("text/html", html), list(text = "", note = "hidden text was left out"), info = html)
+  }
+  expect_equal(body_of("text/html", "Hi <html><body class='a'><p>Pat</p></body></html>"), list(text = "Hi\nPat", note = ""))
+})
+
+test_that("elements shown as blocks or side by side are kept apart", {
+  html <- c(
+    "<a style='display:block'>Yes</a><a style='display:block'>No</a>" = "Yes\nNo",
+    "<span style='display:inline-block'>a</span><span style='display:table-cell'>b</span>c" = "a b c",
+    "<span style='display:inline'>a</span><span>b</span>" = "ab",
+    "<button>a</button><button>b</button>" = "a b",
+    "<main>a</main><nav>b</nav><form>c</form><figure>d<figcaption>e</figcaption></figure>f" = "a\nb\nc\nd\ne\nf",
+    "<b data-mc-gap='line'>a</b>b" = "ab"
+  )
+  for (h in names(html)) expect_equal(body_of("text/html", h)$text, html[[h]], info = h)
+})
+
+test_that("list numbers and marks are no difference, and other numbers are", {
+  alt <- function(plain, html) {
+    body_of("multipart/alternative", parts = list(part("text/plain", plain), part("text/html", html)))$note
+  }
+  mark <- function(x) paste0("<p><span style='mso-list:Ignore'>", x, "<span>&nbsp;&nbsp; </span></span>")
+  same <- list(
+    c("We start on December\n12. Bring boots", "<p>We start on December 12. Bring boots</p>"),
+    c("We start on December 12. Bring boots", "<p>We start on December\n12. Bring boots</p>"),
+    c("9. a\n10. b", "<ol start='9'><li>a</li><li>b</li></ol>"),
+    c("1. x\n7. y", "<ol><li>x</li><li value='7'>y</li></ol>"),
+    c("a. one\nb. two", "<ol type='a'><li>one</li><li>two</li></ol>"),
+    c("a. one\nb. two", "<ol><li style='list-style-type:lower-alpha'>one</li><li>two</li></ol>"),
+    c("i. one\nii. two", "<ol style='list-style-type:lower-roman'><li>one</li><li>two</li></ol>"),
+    c("* one\n   * two", paste0(mark("\u00b7"), "one</p>", mark("o"), "two</p>")),
+    c("* one", paste0(mark("\u00d8"), "one</p>")),
+    c("1. one", paste0(mark("1."), "one</p>"))
+  )
+  for (x in same) expect_equal(alt(x[1], x[2]), "", info = x[1])
+  differ <- list(
+    c("Meet at room\n500. now", "<p>Meet at room<br>900. now</p>"),
+    c("3. one", "<ol><li>one</li></ol>"),
+    c("a. one", "<ol><li>one</li></ol>"),
+    c("one", paste0(mark("a longer text"), "one</p>"))
+  )
+  for (x in differ) expect_match(alt(x[1], x[2]), "two versions and they differ", info = x[1])
+})
+
 test_that("one message that cannot be read does not take the thread with it", {
   local_mocked_bindings(
     gm_thread = function(id, ...) {
@@ -267,6 +381,21 @@ test_that("long runs and long text are read in seconds", {
     expect_equal(body_of("text/html", paste0("a", spaces, "b"))$text, "a b")
     body_of("multipart/alternative", parts = list(
       part("text/plain", paste0(strrep("a", 2e5), " x@y ", spaces, long)), part("text/html", paste0("<p>", long, "</p>"))
+    ))
+  })
+  expect_lt(took[["elapsed"]], 10)
+  image <- paste0("<img src='data:image/png;base64,", strrep("aB3/", 2.5e5), "'>")
+  gap <- strrep(" ", 5e4)
+  took <- system.time({
+    expect_equal(body_of("multipart/alternative", parts = list(
+      part("text/plain", "Hi"), part("text/html", paste0("<p>Hi</p>", image))
+    )), list(text = "Hi", note = ""))
+    for (style in c(paste0("color:red", gap, ";x", gap, "y"), strrep("a", 5e4), strrep("/*", 2.5e4))) {
+      expect_equal(body_of("text/html", paste0("<p style='", style, "'>Hi</p>"))$text, "Hi")
+    }
+    expect_equal(mc:::strip_quoted(paste0("a", gap, "b", strrep("\n", 5e4))), paste0("a", gap, "b"))
+    body_of("multipart/alternative", parts = list(
+      part("text/plain", strrep("\u4f1a\u8bae", 5e4)), part("text/html", strrep("\u4f1a\u8bae", 5e4))
     ))
   })
   expect_lt(took[["elapsed"]], 10)
