@@ -81,7 +81,8 @@ test_that("a header that is not closed, or not at the top, stops the call", {
     "---\n  to: a@x.com\n\nBody",
     "---\n\"to\": a@x.com\n\nBody",
     "---\n**To:** a@x.com\n\nBody",
-    "---\n{to: a@x.com, bcc: b@x.com}\n\nBody"
+    "---\n{to: a@x.com, bcc: b@x.com}\n\nBody",
+    "---\nstatus: ready\n\nto: a@x.com\n\nBody"
   )
   for (text in shapes) {
     p <- write_raw(text)
@@ -101,6 +102,7 @@ test_that("a header that is not closed, or not at the top, stops the call", {
                  "---\n{to: a@x.com, subject: Re: Hi, bcc: b@x.com}\n---\nBody",
                  "---\n- to: a@x.com\n- bcc: b@x.com\n---\nBody",
                  "---\n- **To:** a@x.com\n---\nBody",
+                 "---\n? to\n: [a@x.com\n---\nBody",
                  "---\n? to\n: a@x.com\nsubject: [Hi\n---\nBody",
                  "---\nto: a@x.com\nto: b@x.com\n---\nBody")) {
     p <- write_raw(text)
@@ -118,6 +120,8 @@ test_that("a header that is not closed, or not at the top, stops the call", {
                  "note\n---\n**To:** a@x.com\n\nBody",
                  "note\n---\n# envelope\n\nto: a@x.com\n\nBody",
                  "note\n---\nmail:\n  to: a@x.com\n---\nBody",
+                 "note\n---\nstatus: [ready\n\nto: a@x.com\n---\nBody",
+                 "# Title\n**To:** x\n---\nto: a@x.com\n---\nBody",
                  "# Title\n**To:** x\n---\nto: a@x.com\nbcc: b@x.com\n---\nBody")) {
     expect_error(render(write_raw(text)), "something above its opening", info = text)
   }
@@ -162,6 +166,11 @@ test_that("text below the template's header may open like a field", {
 test_that("the template's header may end the file, and a text may end in a rule", {
   expect_equal(render(write_raw("# Title\n\n**To:** a@x.com\n\n**Bcc:** b@x.com\n\n---\n")), "")
   expect_match(render(write_raw("Hello\n\nBody\n\n---\n")), "Hello.*Body")
+})
+
+test_that("text between rules that names no field is text", {
+  expect_match(render(write_raw("---\nPlease go into: [the map\nthen on\n---\nBody")), "<hr.*go into: .*Body")
+  expect_match(render(write_raw("Hi\n---\nNote: [see this\n---\nBody")), "Note: .*Body")
 })
 
 test_that("a heading between two rules is a comment on the first line only", {

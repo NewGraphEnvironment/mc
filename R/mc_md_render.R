@@ -296,10 +296,10 @@ strip_md_header <- function(md) {
 
 #' Does the text below the first `---` start with a header? (internal)
 #'
-#' It does when `split_md_header()` would take it, or stop on it, at the top of
-#' a file. Below the template's own fields it is the message, which may start
-#' `To: all staff`, so there only YAML with one of `md_fields()`, or a paragraph
-#' of two or more keys, counts.
+#' It does when the lines before the next `---`, or the first paragraph where
+#' there is none, name one of `md_fields()`. Below the template's own fields it
+#' is the message, which may start `To: all staff`, so there only YAML with one
+#' of `md_fields()`, or a paragraph of two or more keys, counts.
 #' @param template Does the text above the `---` set one of `md_fields()`?
 #' @noRd
 starts_with_header <- function(lines, template) {
@@ -309,7 +309,7 @@ starts_with_header <- function(lines, template) {
   # A comment or a title may come before the fields
   first <- first_paragraph(lines[!grepl("^\\s*#", lines, perl = TRUE)])
   if (template) return(sum(is_md_key(first)) > 1 && any(is_md_key(first) & is_md_field(first)))
-  if (is.null(block)) names_field(first) else block$kind == "unreadable" || names_field(lines[seq_len(close - 1)])
+  names_field(if (is.na(close)) first else lines[seq_len(close - 1)])
 }
 
 
