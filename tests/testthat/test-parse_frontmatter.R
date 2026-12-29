@@ -117,6 +117,7 @@ test_that("a header that is not closed, or not at the top, stops the call", {
                  "note\n---\n{to: a@x.com, subject: Re: Hi}\n---\nBody",
                  "note\n---\n**To:** a@x.com\n\nBody",
                  "note\n---\n# envelope\n\nto: a@x.com\n\nBody",
+                 "note\n---\nmail:\n  to: a@x.com\n---\nBody",
                  "# Title\n**To:** x\n---\nto: a@x.com\nbcc: b@x.com\n---\nBody")) {
     expect_error(render(write_raw(text)), "something above its opening", info = text)
   }

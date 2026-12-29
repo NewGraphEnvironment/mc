@@ -309,7 +309,7 @@ starts_with_header <- function(lines, template) {
   # A comment or a title may come before the fields
   first <- first_paragraph(lines[!grepl("^\\s*#", lines, perl = TRUE)])
   if (template) return(sum(is_md_key(first)) > 1 && any(is_md_key(first) & is_md_field(first)))
-  if (is.null(block)) names_field(first) else block$kind %in% c("template", "unreadable")
+  if (is.null(block)) names_field(first) else block$kind == "unreadable" || names_field(lines[seq_len(close - 1)])
 }
 
 
