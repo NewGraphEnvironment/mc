@@ -36,7 +36,7 @@ Mail Composer — compose, draft, and send emails from markdown via the Gmail AP
 - **Drafts by id:** `write_draft()` / `gmail_draft_request()` in `mc_deliver.R` create, place in a thread, or replace by `draft_id`; mc never deletes a draft. See `planning/archive/2026-11-issue-51-drafts-and-search/`
 - **Send notifications:** `send_log()` writes to `~/.mc/send_log.txt`; `send_notify()` fires macOS notification. `mc_home()` gives the folder, with mode 0700
 - **A scheduled send's outcome:** both `run_scheduled_send()` and the callr child go through `fire_scheduled()`, which keeps every recording step (`log_event()`, `report_scheduled()`) outside the part that sends. The args file goes only once the mail has gone or was cancelled, and its extension is the send's state, so `mc_scheduled()` lists what did not. `launchctl load` exits 0 for a job it refuses, so `schedule_launchd()` asks `launchctl list` for it
-- **MIME parsing:** `extract_body()` recursively walks nested multipart for thread reading
+- **Reading received mail:** `message_body()` in `message_body.R` is the one reader: `read_part()` walks the parts and skips files, `html_text()` parses HTML with xml2 and leaves out text hidden in the ways `style_hides()` knows, and its `note` says what the text does not show. Whose a message is comes from Gmail's `SENT` and `DRAFT` labels, never from the From header
 - **Custom `%||%`:** in `mc_thread_find.R` — masks base R 4.4+ version, also catches length-0 (don't replace with base)
 
 ## Development

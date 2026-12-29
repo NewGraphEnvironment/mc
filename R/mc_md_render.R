@@ -79,31 +79,40 @@ mc_md_render <- function(path, sig = TRUE, sig_path = NULL) {
 
 #' Read a markdown file as one UTF-8 string (internal)
 #'
-#' Without a byte order mark. A byte that is not part of a UTF-8 character is
-#' read as Windows-1252 (latin1 with curly quotes and dashes), so a latin1 file
-#' keeps its accents, and so does a UTF-8 file with one such byte pasted in.
+#' Without a byte order mark, and with `\n` line ends.
 #' @noRd
 read_md <- function(path) {
   bytes <- readBin(path, "raw", file.size(path))
   if (length(bytes) >= 3 && identical(bytes[1:3], as.raw(c(0xef, 0xbb, 0xbf)))) bytes <- bytes[-(1:3)]
+  sub("\n$", "", gsub("\r\n?", "\n", bytes_to_utf8(bytes)))
+}
+
+
+#' Bytes as a UTF-8 string (internal)
+#'
+#' A byte that is not part of a UTF-8 character is read as Windows-1252 (latin1
+#' with curly quotes and dashes), so latin1 text keeps its accents, and so does
+#' UTF-8 text with one such byte pasted in.
+#' @param bytes Raw vector.
+#' @noRd
+bytes_to_utf8 <- function(bytes) {
   bytes <- bytes[bytes != 0]
   text <- rawToChar(bytes)
   Encoding(text) <- "UTF-8"
-  if (!validUTF8(text)) {
-    stray <- gregexpr(paste0(
-      "(?:[\\xC2-\\xDF][\\x80-\\xBF]|\\xE0[\\xA0-\\xBF][\\x80-\\xBF]|",
-      "[\\xE1-\\xEC\\xEE\\xEF][\\x80-\\xBF]{2}|\\xED[\\x80-\\x9F][\\x80-\\xBF]|",
-      "\\xF0[\\x90-\\xBF][\\x80-\\xBF]{2}|[\\xF1-\\xF3][\\x80-\\xBF]{3}|",
-      "\\xF4[\\x80-\\x8F][\\x80-\\xBF]{2})(*SKIP)(*FAIL)|[\\x80-\\xFF]"
-    ), rawToChar(bytes), perl = TRUE, useBytes = TRUE)[[1]]
-    parts <- as.list(bytes)
-    parts[stray] <- lapply(bytes[stray], function(b) {
-      charToRaw(iconv(rawToChar(b), "CP1252", "UTF-8", sub = "?"))
-    })
-    text <- rawToChar(unlist(parts))
-    Encoding(text) <- "UTF-8"
-  }
-  sub("\n$", "", gsub("\r\n?", "\n", text))
+  if (validUTF8(text)) return(text)
+  stray <- gregexpr(paste0(
+    "(?:[\\xC2-\\xDF][\\x80-\\xBF]|\\xE0[\\xA0-\\xBF][\\x80-\\xBF]|",
+    "[\\xE1-\\xEC\\xEE\\xEF][\\x80-\\xBF]{2}|\\xED[\\x80-\\x9F][\\x80-\\xBF]|",
+    "\\xF0[\\x90-\\xBF][\\x80-\\xBF]{2}|[\\xF1-\\xF3][\\x80-\\xBF]{3}|",
+    "\\xF4[\\x80-\\x8F][\\x80-\\xBF]{2})(*SKIP)(*FAIL)|[\\x80-\\xFF]"
+  ), rawToChar(bytes), perl = TRUE, useBytes = TRUE)[[1]]
+  parts <- as.list(bytes)
+  parts[stray] <- lapply(bytes[stray], function(b) {
+    charToRaw(iconv(rawToChar(b), "CP1252", "UTF-8", sub = "?"))
+  })
+  text <- rawToChar(unlist(parts))
+  Encoding(text) <- "UTF-8"
+  text
 }
 
 

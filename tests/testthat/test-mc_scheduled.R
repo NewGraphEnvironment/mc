@@ -147,7 +147,8 @@ test_that("a file renamed while the list is read is found under its new name", {
     if (file.exists(path)) file.rename(path, sub("json$", "sending", path))
     read(p)
   }, .package = "mc")
-  expect_equal(mc_scheduled()$status, "sending")
+  expect_no_warning(status <- mc_scheduled()$status)
+  expect_equal(status, "sending")
   # And a cancel cut short leaves nothing for good
   writeLines("{}", sub("json$", "cancelled", path))
   mc_scheduled()

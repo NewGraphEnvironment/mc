@@ -135,7 +135,7 @@ remove_job <- function(id, path) {
 #' @param path Path of its file, or `character()` for the empty data frame.
 #' @noRd
 scheduled_row <- function(path) {
-  args <- if (length(path)) tryCatch(read_scheduled_args(path), error = function(e) NULL)
+  args <- if (length(path)) tryCatch(suppressWarnings(read_scheduled_args(path)), error = function(e) NULL)
   target <- if (is.list(args)) args$.target_time
   readable <- is.numeric(target) && length(target) == 1
   state <- sub(".*\\.", "", basename(path))

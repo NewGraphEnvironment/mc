@@ -182,6 +182,7 @@ test_that("a byte that is not UTF-8 is read as Windows-1252, and the rest is kep
   mixed <- c(charToRaw(enc2utf8("Caf\u00e9 \u65e5\u672c \U0001f600 it")), as.raw(0x92), charToRaw("s"))
   expect_equal(read_md(write_raw(mixed)), "Caf\u00e9 \u65e5\u672c \U0001f600 it\u2019s")
   expect_equal(read_md(write_raw(as.raw(c(0x43, 0xe9, 0x74, 0xe9, 0x81)))), "C\u00e9t\u00e9?")
+  expect_equal(read_md(write_raw(as.raw(c(0x48, 0x00, 0x69)))), "Hi")
 })
 
 test_that("a --- with no field after it is a rule, or an empty header", {
