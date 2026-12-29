@@ -380,6 +380,12 @@ inline_png <- function() {
   grDevices::dev.off()
   f
 }
+# The HTML of a message as it was sent
+html_part <- function(part) {
+  if (identical(part$mimeType, "text/html")) return(mc:::decode_part(part$body$data)$text)
+  for (p in part$parts) if (!is.null(html <- html_part(p))) return(html)
+  NULL
+}
 # Payload of the first message in a thread
 sent_payload <- function(thread_id) {
   Sys.sleep(3)
@@ -423,7 +429,7 @@ test_that("mc_send from a .md file with the signature: header, links, tables and
   expect_false(is.null(thread_id), info = "mc_send did not return a thread_id")
 
   payload <- sent_payload(thread_id)
-  html <- mc:::extract_body(payload, "text/html")
+  html <- html_part(payload)
 
   # Header above --- stripped, signature appended
   expect_false(grepl("path test", html, fixed = TRUE))
@@ -465,7 +471,7 @@ test_that("mc_md_send carries frontmatter inline_images with the default signatu
   expect_false(is.null(thread_id), info = "mc_md_send did not return a thread_id")
 
   payload <- sent_payload(thread_id)
-  html <- mc:::extract_body(payload, "text/html")
+  html <- html_part(payload)
   expect_match(html, "New Graph Environment Ltd.", fixed = TRUE)
   expect_inline_part(payload, "map")
 })
@@ -480,7 +486,7 @@ delete_draft_later <- function(id, envir = parent.frame()) {
 draft_header <- function(draft_id, name) {
   extract_header(gmailr::gm_draft(draft_id)$message, name)
 }
-draft_text <- function(draft_id) message_text(gmailr::gm_draft(draft_id)$message)
+draft_text <- function(draft_id) mc:::message_body(gmailr::gm_draft(draft_id)$message)$text
 
 test_that("mc_draft returns a draft id, and replacing by it keeps the id", {
   subj <- paste("Replace", test_tag)
