@@ -200,8 +200,7 @@ decode_part <- function(data, content_type = "") {
       second <- seq_along(bytes) %% 2 == 0
       charset <- if (sum(bytes[second] == 0) > sum(bytes[!second] == 0)) "UTF-16LE" else "UTF-16BE"
     }
-    out <- tryCatch(iconv(list(bytes), charset, "UTF-8"), error = function(e) NA_character_)
-    sub("^\ufeff", "", out)
+    tryCatch(iconv(list(bytes), charset, "UTF-8"), error = function(e) NA_character_)
   }
   text <- NA_character_
   if ((any(bytes == 0x1b) && grepl("^iso-2022", charset, ignore.case = TRUE)) ||
@@ -211,7 +210,8 @@ decode_part <- function(data, content_type = "") {
     Encoding(text) <- "UTF-8"
     if (!validUTF8(text)) text <- named()
   }
-  if (!is.na(text)) return(list(text = text, note = character()))
+  # Without the byte order mark
+  if (!is.na(text)) return(list(text = sub("^\ufeff", "", text), note = character()))
   list(text = bytes_to_utf8(bytes), note = "some characters may be wrong: their character set is not known")
 }
 
@@ -270,11 +270,11 @@ html_text <- function(html) {
   )
   other <- c(xml2::xml_attr(find("//*[@href]"), "href"), xml2::xml_attr(find("//img[@alt]"), "alt"),
              xml2::xml_attr(find("//img[@src]"), "src"))
-  # An image inside the page is one long string and no address
+  # An image inside the page is no address
   other <- other[!grepl("^\\s*data:", other, ignore.case = TRUE)]
   marks <- xml2::xml_text(styled[grepl("mso-list\\s*:\\s*ignore", style, ignore.case = TRUE)])
   marks <- marks[nchar(gsub("[\\s\u00a0]+", "", marks, perl = TRUE)) <= 8]
-  other <- c(other, marks, list_numbers(find("//ol")))
+  other <- c(other, list_numbers(find("//ol")))
   pictures <- length(find("//img")) > 0
 
   # A line for each block and a space between cells, as a page shows them
@@ -337,7 +337,6 @@ style_values <- function(style) {
   })
   style <- tolower(gsub("\\\\(.)", "\\1", style))
   pairs <- strsplit(style, ";", fixed = TRUE)[[1]]
-  pairs <- pairs[grepl(":", pairs, fixed = TRUE)]
   name <- trim_ends(sub(":.*", "", pairs))
   value <- trim_ends(sub("^[^:]*:", "", pairs))
   bang <- "!\\s*important$"

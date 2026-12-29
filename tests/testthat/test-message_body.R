@@ -126,6 +126,9 @@ test_that("text a person sees stays, and nothing is said of it", {
   expect_equal(out, list(text = "seen", note = ""))
   out <- body_of("text/html", "<div style='visibility:hidden'><b style='visibility:visible'>seen</b></div>")
   expect_equal(out, list(text = "seen", note = ""))
+  # A comment that is not closed takes the rest
+  out <- body_of("text/html", "<p style='color:red; /* a; display:none'>seen</p>")
+  expect_equal(out, list(text = "seen", note = ""))
   # An empty hidden element hides nothing
   out <- body_of("text/html", "<div style='display:none'> </div><p>seen</p>")
   expect_equal(out, list(text = "seen", note = ""))
@@ -253,6 +256,9 @@ test_that("a body whose bytes pass for UTF-8 is read in the set it names", {
   for (bytes in list(da$le, da$be, c(0xff, 0xfe, da$le), c(0xfe, 0xff, da$be))) {
     expect_equal(body_of("text/plain", bytes = bytes, charset = "utf-16")$text, "\u0434\u0430 ")
   }
+  # A byte order mark is no text
+  expect_equal(body_of("text/plain", bytes = c(0xff, 0xfe, da$le), charset = "utf-16le")$text, "\u0434\u0430 ")
+  expect_equal(body_of("text/plain", "\ufeffHi")$text, "Hi")
   # Named so, and converted by the time it is read
   expect_equal(body_of("text/plain", "Hi \u4f1a", charset = "utf-16")$text, "Hi \u4f1a")
   expect_equal(body_of("text/plain", "Hi \u4f1a", charset = "iso-2022-jp")$text, "Hi \u4f1a")
@@ -354,7 +360,8 @@ test_that("list numbers and marks are no difference, and other numbers are", {
     c("Meet at room\n500. now", "<p>Meet at room<br>900. now</p>"),
     c("3. one", "<ol><li>one</li></ol>"),
     c("a. one", "<ol><li>one</li></ol>"),
-    c("one", paste0(mark("a longer text"), "one</p>"))
+    c("one", paste0(mark("a longer text"), "one</p>")),
+    c("Hi aB3", "<p>Hi</p><img src='data:image/png;base64,aB3/aB3'>")
   )
   for (x in differ) expect_match(alt(x[1], x[2]), "two versions and they differ", info = x[1])
 })
