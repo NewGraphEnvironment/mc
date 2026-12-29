@@ -4,11 +4,16 @@
 
 * **A markdown file sets message fields, not options.** `mc_md_draft()` and `mc_md_send()` stop on `to_self`, `send_at`, `scheduler`, `labels_create`, `html` and `sig_path` in a file, which were ignored before (`sig_path` was read). Pass them in the call. They stop on the old names `draft` and `test` too: use `mc_md_draft()` and `to_self`. `?mc_md_send` lists the fields a file may set.
 * `to_self = TRUE` uses the configured sender, or `from` in `override`, not the file's `from`.
-* `labels` takes user labels only. For `TRASH`, `INBOX` and the like, use `mc_thread_modify()`.
+* `labels` takes user labels only. For `TRASH`, `INBOX` and the like, use `mc_thread_modify()`. A send already waiting with one of those fails at its time; schedule it again.
 * An empty address, an empty `thread_id` and a line break in an address or the subject are errors, and so is an empty `to_self`, `from` or `send_at` in `override`.
+
+* `~/.mc` has mode 0700.
+* `scheduler` with an empty `send_at` is an error in `mc_send()`; it sent at once before.
 
 ## New
 
+* **`mc_scheduled()` lists the scheduled sends that have not gone out**, waiting, failed or late, and **`mc_unschedule()` cancels one**.
+* The send log records more of what happens to a scheduled send: a file that cannot be read, warnings such as a label that was not applied, and the address a copy to self went to. A send that fails or is skipped stays in `mc_scheduled()`, but for one with `scheduler = "callr"`, which is in the log only.
 * The preview shows From, Labels and Draft, and leaves the signature out when the file says `sig: false`.
 * The files in a message, and its `cc` and `bcc`, are printed before it goes.
 * `mc_md_draft(override = list(draft_id = NULL))` makes a new draft from a file that already has one.
@@ -18,6 +23,8 @@
 * Frontmatter may follow blank lines and may end the file. A header with fields and no closing `---`, or with other text above it, is an error.
 * Bytes in a markdown file that are not UTF-8 are read as Windows-1252, accents included.
 * `attachments: []`, `cc: []` and `bcc: []` in frontmatter mean none (#58).
+* A scheduled send is reported as scheduled only once the scheduler has it, and on macOS one set for the current minute goes out at the start of the next.
+* A log that cannot be written no longer stops a scheduled send, or marks one that went as failed.
 * No label is created when another name in the same call is empty or unknown.
 
 # mc 0.5.1

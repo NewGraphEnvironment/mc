@@ -40,6 +40,10 @@ mc_deliver <- function(path = NULL,
                        send_at = NULL,
                        scheduler = NULL) {
 
+  if (!.draft && is.null(send_at) && !is.null(scheduler)) {
+    stop("`scheduler` is set and `send_at` is empty. Give a time, or leave ",
+         "`scheduler` out to send now.", call. = FALSE)
+  }
   scheduler <- if (is.null(scheduler)) {
     default_scheduler()
   } else {
@@ -146,16 +150,6 @@ mc_deliver <- function(path = NULL,
     # In this process's zone, with the zone named, so it reads correctly beside
     # send log lines a launchd job later writes in the system zone.
     target_label <- format(send_time, "%Y-%m-%d %H:%M:%S %Z", tz = "")
-    message(
-      "Scheduled to send at ", target_label,
-      " (", round(delay_min, 1), " min from now)",
-      "\nTo: ", paste(to, collapse = ", ")
-    )
-    send_log(
-      subject, to, "SCHEDULED",
-      paste0("target=", target_label,
-             " scheduler=", scheduler)
-    )
     # The send runs later in another process: a launchd job starts in `/`, so
     # a relative attachment path that resolves here would not resolve there.
     # Only the directory is resolved: gmailr names the attachment after the
@@ -185,6 +179,18 @@ mc_deliver <- function(path = NULL,
       labels_create = labels_create, html = html
     )
     handle <- schedule_send(send_time, schedule_args, scheduler = scheduler)
+    # Once the backend has taken it, so neither says so of a send it refused
+    recipients <- scheduled_recipients(schedule_args)
+    message(
+      "Scheduled to send at ", target_label,
+      " (", round(delay_min, 1), " min from now)",
+      "\nTo: ", paste(recipients, collapse = ", ")
+    )
+    log_event(
+      subject, recipients, "SCHEDULED",
+      paste0("target=", target_label,
+             " scheduler=", scheduler)
+    )
     return(invisible(handle))
   }
 
@@ -496,12 +502,12 @@ caffeinate_send <- function(proc) {
 #' Appends one line per event. Creates the directory if needed.
 #' @param subject Email subject.
 #' @param to Recipient(s).
-#' @param status One of "SCHEDULED", "STARTED", "SENT", "SKIPPED", "FAILED".
+#' @param status One of "SCHEDULED", "STARTED", "SENT", "SKIPPED", "FAILED",
+#'   "CANCELLED".
 #' @param detail Optional detail message.
 #' @noRd
 send_log <- function(subject, to, status, detail = "") {
-  log_dir <- file.path(Sys.getenv("HOME"), ".mc")
-  if (!dir.exists(log_dir)) dir.create(log_dir, recursive = TRUE)
+  log_dir <- mc_home()
   line <- paste0(
     # Zone named: lines come from the scheduling session and from the fired
     # job, whose zones can differ.
@@ -511,7 +517,23 @@ send_log <- function(subject, to, status, detail = "") {
     "Subject: ", subject,
     if (nzchar(detail)) paste0(" | ", detail) else ""
   )
+  # One event, one line: a subject, a recipient or an error can hold a line break
+  if (!validUTF8(line)) line <- iconv(line, "UTF-8", "UTF-8", sub = "?")
+  line <- gsub("[\r\n]+", " ", line)
   cat(line, "\n", file = file.path(log_dir, "send_log.txt"), append = TRUE)
+}
+
+
+#' mc's own folder, `~/.mc`, with mode 0700
+#'
+#' It holds the send log and the files of the scheduled sends. The mode is set
+#' on every call.
+#' @noRd
+mc_home <- function() {
+  dir <- file.path(Sys.getenv("HOME"), ".mc")
+  if (!dir.exists(dir)) dir.create(dir, recursive = TRUE, mode = "0700")
+  Sys.chmod(dir, "0700", use_umask = FALSE)
+  dir
 }
 
 

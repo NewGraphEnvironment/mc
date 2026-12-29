@@ -58,13 +58,14 @@
 #' @param send_at Schedule the email for later. Either a `POSIXct` datetime
 #'   or a numeric number of minutes from now. Default `NULL` (send now).
 #'   Scheduling is inherently a send, which is why it lives here and not on
-#'   [mc_draft()].
+#'   [mc_draft()]. [mc_scheduled()] lists what is waiting and
+#'   [mc_unschedule()] cancels one.
 #' @param scheduler Backend for scheduled send. One of `"auto"` (OS-native:
 #'   `launchd` on macOS, `at` on Linux), `"callr"`, `"launchd"`, or `"at"`.
 #'   Default `NULL` uses `"auto"` on macOS and Linux, where the OS owns the job
 #'   and it survives the R session exiting, and `"callr"` elsewhere, with a
 #'   warning that its send can be dropped. An explicit `"auto"` errors on a
-#'   platform with no OS-native backend. Ignored when `send_at` is `NULL`.
+#'   platform with no OS-native backend. An error when `send_at` is `NULL`.
 #'
 #' @return The Gmail thread ID of the sent message, invisibly. When `send_at`
 #'   is set, returns a backend-specific scheduler handle invisibly instead.

@@ -12,10 +12,15 @@ schedule time (e.g. \verb{~/.mc/scheduled/<uuid>.json}).}
 }
 \value{
 Invisibly \code{NULL}. Side effects: log entries, \code{mc_send()} call,
-cleanup of scheduling artifacts.
+cleanup of scheduling artifacts. Errors when the send failed, and not when
+it came too late or was cancelled.
 }
 \description{
-Reads serialized args, invokes \code{\link[=mc_send]{mc_send()}}, logs heartbeats, and cleans up
-the plist + args JSON whether the send succeeded or failed.
+Reads the serialized args, sends through \code{fire_scheduled()} and cleans up.
+The args file's extension says how far the send has come, for
+\code{\link[=mc_scheduled]{mc_scheduled()}}: \code{.json} until its time, \code{.sending} from then on, and
+\code{.failed} or \code{.skipped} when the mail did not go. It is removed once the mail
+has gone. \code{\link[=mc_unschedule]{mc_unschedule()}} renames the same file, so only one of the two
+gets it, and a send that finds it gone stops there.
 }
 \keyword{internal}
