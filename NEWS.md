@@ -13,7 +13,7 @@
 ## New
 
 * **`mc_scheduled()` lists the scheduled sends that have not gone out**, waiting, failed or late, and **`mc_unschedule()` cancels one**.
-* The send log records more of what happens to a scheduled send: a file that cannot be read, warnings such as a label that was not applied, and the address a copy to self went to. A send that fails or is skipped keeps its file.
+* The send log records more of what happens to a scheduled send: a file that cannot be read, warnings such as a label that was not applied, and the address a copy to self went to. A send that fails or is skipped stays in `mc_scheduled()`, but for one with `scheduler = "callr"`, which is in the log only.
 * The preview shows From, Labels and Draft, and leaves the signature out when the file says `sig: false`.
 * The files in a message, and its `cc` and `bcc`, are printed before it goes.
 * `mc_md_draft(override = list(draft_id = NULL))` makes a new draft from a file that already has one.

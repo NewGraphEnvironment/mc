@@ -16,7 +16,7 @@
 #'     \item{`status`}{`"waiting"`, or `"sending"` while it goes. Any other
 #'       did not go out, or may not have, and does not go by itself:
 #'       `"failed"`; `"skipped"`, when its job ran too late; `"overdue"`, when
-#'       its time passed and its job never ran; `"unfinished"`, when its job
+#'       its time passed and its job never began to send; `"unfinished"`, when its job
 #'       started to send and stopped without a result, so look in Gmail's Sent;
 #'       and `"unreadable"`, when its file cannot be read.
 #'       `~/.mc/send_log.txt` has the reason. It stays listed until
@@ -31,12 +31,18 @@
 #' @export
 mc_scheduled <- function() {
   dir <- file.path(Sys.getenv("HOME"), ".mc", "scheduled")
-  files <- if (dir.exists(dir)) {
-    list.files(dir, "\\.(json|sending|failed|skipped)$", full.names = TRUE)
-  }
-  if (length(files) == 0) return(scheduled_row(character()))
+  if (!dir.exists(dir)) return(scheduled_row(character()))
   mc_home()
-  out <- do.call(rbind, lapply(files, scheduled_row))
+  # Left by a cancel that was cut short
+  unlink(list.files(dir, "\\.cancelled$", full.names = TRUE))
+  # A job can rename its file between the listing and the reading, so look again
+  for (try in 1:3) {
+    files <- list.files(dir, "\\.(json|sending|failed|skipped)$", full.names = TRUE)
+    rows <- lapply(files, scheduled_row)
+    there <- file.exists(files)
+    if (all(there)) break
+  }
+  out <- do.call(rbind, c(list(scheduled_row(character())), rows[there]))
   out <- out[order(out$send_at, out$id), , drop = FALSE]
   rownames(out) <- NULL
   out
@@ -72,41 +78,56 @@ mc_unschedule <- function(id) {
   if (nrow(row) == 0) {
     stop("No scheduled send `", id, "`. mc_scheduled() lists them.", call. = FALSE)
   }
-  dir <- file.path(Sys.getenv("HOME"), ".mc", "scheduled")
-  path <- file.path(dir, paste0(id, ".json"))
-  states <- c(waiting = "json", overdue = "json", unreadable = "json", sending = "sending",
-              unfinished = "sending", failed = "failed", skipped = "skipped")
-  held <- scheduled_file(path, states[[row$status]])
-  # The file decides: the job renames it when it starts to send, so when this
-  # rename works the job has nothing to send, even one that is already running.
-  if (row$status == "sending" || !move_scheduled(held, "cancelled")) {
-    if (row$status == "sending" || file.exists(scheduled_file(path, "sending"))) {
-      stop("Scheduled send `", id, "` is being sent now, so it cannot be cancelled. ",
-           "See ~/.mc/send_log.txt.", call. = FALSE)
-    }
-    stop("Could not cancel `", id, "`. mc_scheduled() says how it stands.", call. = FALSE)
+  path <- file.path(Sys.getenv("HOME"), ".mc", "scheduled", paste0(id, ".json"))
+  states <- c("json", "sending", "failed", "skipped")
+  state <- states[file.exists(vapply(states, scheduled_file, "", path = path))][1]
+  if (identical(state, "sending") && row$status %in% c("waiting", "sending")) {
+    stop("Scheduled send `", id, "` is being sent now, so it cannot be cancelled. ",
+         "See ~/.mc/send_log.txt.", call. = FALSE)
   }
-
+  # The job renames its `.json` when it starts to send, so when this rename
+  # works on one, the job has nothing to send, even if it is already running.
+  if (is.na(state) || !move_scheduled(scheduled_file(path, state), "cancelled")) {
+    stop("Scheduled send `", id, "` was not cancelled: its job had it first. ",
+         "~/.mc/send_log.txt says what became of it.", call. = FALSE)
+  }
   unlink(scheduled_file(path, "cancelled"))
-  log_event(row$subject, row$to, "CANCELLED",
-            if (row$status == "waiting") "" else paste("was", row$status))
+  log_event(row$subject, row$to, "CANCELLED", paste0(
+    if (row$status == "waiting") "" else paste("was", row$status),
+    if (state == "sending") ", and may have gone" else ""
+  ))
 
+  left <- remove_job(id, path)
+  if (length(left) && state == "json") {
+    warning("The job of `", id, "` was not removed: ", left, ". It has nothing to ",
+            "send, and at its time it reports that it found no file.", call. = FALSE)
+  }
+  cleanup_scheduled_send(path)
+  if (state == "sending") {
+    message("Cleared: ", row$subject, " (", id, "). It may have gone: look in Gmail's Sent.")
+  } else {
+    message("Cancelled: ", row$subject, " (", id, ")")
+  }
+  invisible(id)
+}
+
+
+#' Take a scheduled send's job from the job system (internal)
+#' @param path Path of its `.json` file, for the `at` job number beside it.
+#' @return `NULL`, or why the job was not removed.
+#' @noRd
+remove_job <- function(id, path) {
   at_path <- scheduled_file(path, "at")
-  tryCatch(
-    if (file.exists(at_path)) {
+  tryCatch({
+    res <- if (file.exists(at_path)) {
       suppressWarnings(system2("atrm", readLines(at_path, n = 1), stdout = TRUE, stderr = TRUE))
     } else if (Sys.info()[["sysname"]] == "Darwin" && launchd_has(scheduled_label(id))) {
       suppressWarnings(system2("launchctl", c("remove", scheduled_label(id)),
                                stdout = TRUE, stderr = TRUE))
-    },
-    error = function(e) {
-      warning("The job of `", id, "` was not removed: ", conditionMessage(e),
-              ". It has nothing to send.", call. = FALSE)
     }
-  )
-  cleanup_scheduled_send(path)
-  message("Cancelled: ", row$subject, " (", id, ")")
-  invisible(id)
+    status <- attr(res, "status") %||% 0
+    if (status != 0) paste(c(paste("status", status), res), collapse = " ")
+  }, error = conditionMessage)
 }
 
 

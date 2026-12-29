@@ -12,8 +12,8 @@ schedule time (e.g. \verb{~/.mc/scheduled/<uuid>.json}).}
 }
 \value{
 Invisibly \code{NULL}. Side effects: log entries, \code{mc_send()} call,
-cleanup of scheduling artifacts. Errors when the mail was not sent, other
-than for being late.
+cleanup of scheduling artifacts. Errors when the send failed, and not when
+it came too late or was cancelled.
 }
 \description{
 Reads the serialized args, sends through \code{fire_scheduled()} and cleans up.

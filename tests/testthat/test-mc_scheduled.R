@@ -100,13 +100,58 @@ test_that("an at job on a Mac is removed by its number too", {
   expect_length(list.files(file.path(Sys.getenv("HOME"), ".mc", "scheduled")), 0)
 })
 
-test_that("a send is cancelled when its job cannot be removed", {
+test_that("a send is cancelled when its job cannot be removed, and that is said", {
   withr::local_envvar(HOME = withr::local_tempdir())
-  writeLines("7", sub("json$", "at", put("20261229090000-abcd1234")))
-  local_mocked_bindings(system2 = function(...) stop("no such command"), .package = "base")
-  expect_warning(suppressMessages(mc_unschedule("20261229090000-abcd1234")), "It has nothing to send")
-  expect_length(list.files(file.path(Sys.getenv("HOME"), ".mc", "scheduled")), 0)
-  expect_match(readLines(file.path(Sys.getenv("HOME"), ".mc", "send_log.txt")), "CANCELLED")
+  id <- "20261229090000-abcd1234"
+  refuse <- list(
+    function(...) stop("no such command"),
+    function(...) structure("Cannot find jobid 7", status = 1L)
+  )
+  for (system2_stub in refuse) {
+    writeLines("7", sub("json$", "at", put(id)))
+    local_mocked_bindings(system2 = system2_stub, .package = "base")
+    expect_warning(suppressMessages(mc_unschedule(id)), "no such command|status 1 Cannot find jobid 7")
+    expect_length(list.files(file.path(Sys.getenv("HOME"), ".mc", "scheduled")), 0)
+  }
+  # A send that failed has no job left to remove
+  put(id, -5, state = "failed")
+  writeLines("7", file.path(Sys.getenv("HOME"), ".mc", "scheduled", paste0(id, ".at")))
+  expect_no_warning(suppressMessages(mc_unschedule(id)))
+  expect_length(readLines(file.path(Sys.getenv("HOME"), ".mc", "send_log.txt")), 3)
+})
+
+test_that("a send that stopped halfway is cleared, not called cancelled", {
+  withr::local_envvar(HOME = withr::local_tempdir())
+  local_jobs("Linux")
+  put("20261229090000-half", -9000, state = "sending")
+  expect_message(mc_unschedule("20261229090000-half"), "Cleared: .* It may have gone")
+  expect_match(readLines(file.path(Sys.getenv("HOME"), ".mc", "send_log.txt")), "was unfinished, and may have gone")
+})
+
+test_that("a damaged file of any state can be cleared", {
+  withr::local_envvar(HOME = withr::local_tempdir())
+  local_jobs("Linux")
+  for (state in c("json", "sending", "failed", "skipped")) {
+    writeLines("{", put("20261229090000-broken", -5, state = state))
+    expect_equal(mc_scheduled()$status, "unreadable")
+    suppressMessages(mc_unschedule("20261229090000-broken"))
+    expect_equal(nrow(mc_scheduled()), 0)
+  }
+})
+
+test_that("a file renamed while the list is read is found under its new name", {
+  withr::local_envvar(HOME = withr::local_tempdir())
+  path <- put("20261229090000-starts", -1)
+  read <- mc:::read_scheduled_args
+  local_mocked_bindings(read_scheduled_args = function(p) {
+    if (file.exists(path)) file.rename(path, sub("json$", "sending", path))
+    read(p)
+  }, .package = "mc")
+  expect_equal(mc_scheduled()$status, "sending")
+  # And a cancel cut short leaves nothing for good
+  writeLines("{}", sub("json$", "cancelled", path))
+  mc_scheduled()
+  expect_equal(list.files(dirname(path)), "20261229090000-starts.sending")
 })
 
 test_that("a send in progress is not cancelled", {
@@ -123,7 +168,7 @@ test_that("a send in progress is not cancelled", {
     file.rename(path, sub("json$", "sending", path))
     move(p, state)
   }, .package = "mc")
-  expect_error(mc_unschedule("20261229090000-starts"), "is being sent now")
+  expect_error(mc_unschedule("20261229090000-starts"), "its job had it first. ~/.mc/send_log.txt")
   expect_true(file.exists(sub("json$", "sending", path)))
 })
 

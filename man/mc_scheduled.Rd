@@ -16,7 +16,7 @@ sender for a copy to self.}
 \item{\code{status}}{\code{"waiting"}, or \code{"sending"} while it goes. Any other
 did not go out, or may not have, and does not go by itself:
 \code{"failed"}; \code{"skipped"}, when its job ran too late; \code{"overdue"}, when
-its time passed and its job never ran; \code{"unfinished"}, when its job
+its time passed and its job never began to send; \code{"unfinished"}, when its job
 started to send and stopped without a result, so look in Gmail's Sent;
 and \code{"unreadable"}, when its file cannot be read.
 \verb{~/.mc/send_log.txt} has the reason. It stays listed until

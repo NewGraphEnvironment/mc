@@ -724,7 +724,8 @@ test_that("a log that cannot be written stops no send and fails none that went",
     list(threadId = "t")
   })
   dir.create(file.path(s$home, ".mc", "send_log.txt")) # cannot be appended to
-  suppressWarnings(s$fire())
+  withr::local_options(warn = 2)
+  s$fire()
   expect_equal(sent, 1)
   expect_length(s$notes(), 1)
   expect_equal(s$notes()[[1]][1], "Sent: Site visit")

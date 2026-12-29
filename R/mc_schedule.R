@@ -328,8 +328,8 @@ schedule_at <- function(target_time, args) {
 #'   schedule time (e.g. `~/.mc/scheduled/<uuid>.json`).
 #'
 #' @return Invisibly `NULL`. Side effects: log entries, `mc_send()` call,
-#'   cleanup of scheduling artifacts. Errors when the mail was not sent, other
-#'   than for being late.
+#'   cleanup of scheduling artifacts. Errors when the send failed, and not when
+#'   it came too late or was cancelled.
 #'
 #' @keywords internal
 run_scheduled_send <- function(args_json_path) {
@@ -467,7 +467,9 @@ report_scheduled <- function(status, subject, to, detail = "", body = detail) {
 }
 
 
-#' Write a send log line, warning when it cannot be written
+#' Write a send log line, or say that it cannot be written
+#'
+#' With a message: `options(warn = 2)` would turn a warning into an error.
 #' @return `TRUE` when the line was written, else `FALSE`.
 #' @noRd
 log_event <- function(subject, to, status, detail = "") {
@@ -477,8 +479,7 @@ log_event <- function(subject, to, status, detail = "") {
       TRUE
     },
     error = function(e) {
-      warning("Could not write mc's send log (", status, "): ",
-              conditionMessage(e), call. = FALSE)
+      message("Could not write mc's send log (", status, "): ", conditionMessage(e))
       FALSE
     }
   )

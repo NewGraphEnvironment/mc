@@ -180,7 +180,7 @@ auditable from the log alone:
 - `CANCELLED` when `mc_unschedule()` removed it
 
 A `SCHEDULED` line with none of the others after its time means the job never
-ran: with callr, its R process died before firing, the failure mode that the
+began to send: with callr, its R process died before firing, the failure mode that the
 OS-native backends solve.
 
 `mc_scheduled()` lists the sends waiting with the operating system, and those
