@@ -6,8 +6,8 @@
 #' creating a Gmail draft.
 #'
 #' Accepts either a raw HTML string or a path to a `.md` draft. When a
-#' `.md` path is passed, the frontmatter envelope (To / Cc / Subject /
-#' Thread / Attachments) is rendered above the body so recipient or
+#' `.md` path is passed, the frontmatter envelope (From / To / Cc /
+#' Subject / Thread / Attachments / Labels / Draft) is rendered above the body so recipient or
 #' subject mistakes are visible too.
 #'
 #' @param html Either a character string of HTML (e.g. from [mc_compose()])
@@ -45,7 +45,7 @@ mc_preview <- function(html,
 
   if (endsWith(html, ".md") && file.exists(html)) {
     meta <- mc_md_meta(html)
-    body <- preview_inline_images(mc_md_render(html), meta[["inline_images"]])
+    body <- preview_inline_images(mc_md_render(html, sig = !isFALSE(meta[["sig"]])), meta[["inline_images"]])
     html <- paste0(preview_header(meta), body)
   }
 
@@ -97,8 +97,8 @@ file_url <- function(path) {
 
 #' Build an HTML header table from frontmatter metadata
 #'
-#' Renders To / Cc / Bcc (if present) / Subject / Thread / Attachments /
-#' Inline images (if present) as
+#' Renders From / To / Cc / Bcc (if present) / Subject / Thread / Attachments /
+#' Labels / Draft / Inline images (if present) as
 #' a simple inline-styled table above the preview body.
 #' @param meta Named list from [mc_md_meta()].
 #' @return HTML string.
@@ -110,6 +110,7 @@ preview_header <- function(meta) {
     paste(as.character(x), collapse = ", ")
   }
   rows <- list(
+    c("From", if (is.null(meta[["from"]])) "(your default)" else fmt(meta[["from"]])),
     c("To", fmt(meta[["to"]])),
     c("Cc", fmt(meta[["cc"]]))
   )
@@ -117,7 +118,9 @@ preview_header <- function(meta) {
   rows <- c(rows, list(
     c("Subject", fmt(meta[["subject"]])),
     c("Thread", fmt(meta[["thread_id"]])),
-    c("Attach", fmt(meta[["attachments"]]))
+    c("Attach", fmt(meta[["attachments"]])),
+    c("Labels", fmt(meta[["labels"]])),
+    c("Draft", fmt(meta[["draft_id"]]))
   ))
   imgs <- unlist(meta[["inline_images"]])
   if (length(imgs)) {

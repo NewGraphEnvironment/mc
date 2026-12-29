@@ -122,6 +122,93 @@ test_that("mc_send to_self overrides to/cc/bcc/thread_id", {
     thread_id = "abc123", to_self = TRUE
   )
   expect_equal(captured_msg$header$To, "alice@example.com")
+  expect_null(captured_msg$header$Cc)
+  expect_null(captured_msg$header$Bcc)
+})
+
+capture_sent <- function(..., env = parent.frame()) {
+  sent <- NULL
+  local_mocked_bindings(
+    gm_send_message = function(msg, ...) {
+      sent <<- msg
+      list(threadId = "tid")
+    },
+    .package = "gmailr"
+  )
+  suppressMessages(mc_send(...))
+  sent
+}
+
+test_that("the message carries every recipient it was given", {
+  msg <- capture_sent(
+    html = "<p>x</p>", subject = "Site visit", from = "alice@example.com",
+    to = c("bob@example.com", "bea@example.com"),
+    cc = "carol@example.com", bcc = c("dave@example.com", "dee@example.com")
+  )
+  # As it goes out, not as gmailr keeps it
+  text <- strsplit(as.character(msg), "\r?\n")[[1]]
+  expect_true(all(c(
+    "To: bob@example.com, bea@example.com", "Cc: carol@example.com",
+    "Bcc: dave@example.com, dee@example.com", "From: alice@example.com",
+    "Subject: Site visit"
+  ) %in% text))
+})
+
+test_that("an empty recipient or thread_id stops the send", {
+  send <- function(...) {
+    mc_send(html = "<p>x</p>", subject = "s", from = "alice@example.com", ...)
+  }
+  expect_error(send(to = character(0)), "at least one recipient")
+  expect_error(send(to = ""), "Empty address in: to")
+  expect_error(send(to = c("bob@example.com", " ")), "Empty address in: to")
+  expect_error(send(to = NA_character_), "Empty address in: to")
+  expect_error(send(to = "bob@example.com", cc = ""), "Empty address in: cc")
+  expect_error(send(to = "bob@example.com", bcc = NA_character_), "Empty address in: bcc")
+  expect_error(send(to = "bob@example.com", thread_id = ""), "`thread_id` must not be empty")
+})
+
+test_that("a line break in an address or the subject stops the send", {
+  good <- list(html = "<p>x</p>", to = "bob@example.com", subject = "Site visit",
+               from = "alice@example.com", cc = "carol@example.com",
+               bcc = "dave@example.com")
+  for (field in c("to", "subject", "from", "cc", "bcc")) {
+    for (eol in c("\n", "\r", "\r\n")) {
+      args <- good
+      args[[field]] <- paste0(args[[field]], eol, "X-Other: 1")
+      expect_error(do.call(mc_send, args), paste("Line break in:", field),
+                   fixed = TRUE)
+    }
+  }
+})
+
+test_that("labels takes user labels only, and no empty name", {
+  send <- function(labels) {
+    mc_send(html = "<p>x</p>", to = "bob@example.com", subject = "s",
+            from = "alice@example.com", labels = labels)
+  }
+  for (label in c("TRASH", "Spam", "inbox")) {
+    expect_error(send(c("project-x", label)), "takes your own labels")
+  }
+  expect_error(send(c("project-x", "")), "must not hold an empty name")
+})
+
+test_that("the files in a message, and its copies, are named before it goes", {
+  file <- withr::local_tempfile(fileext = ".csv", lines = "a,b")
+  local_mocked_bindings(
+    gm_send_message = function(msg, ...) list(threadId = "tid"),
+    .package = "gmailr"
+  )
+  said <- function(...) {
+    paste(testthat::capture_messages(
+      mc_send(html = "<p>x</p>", to = "bob@example.com", subject = "s",
+              from = "alice@example.com", attachments = file,
+              cc = "carol@example.com", bcc = "dave@example.com", ...)
+    ), collapse = "")
+  }
+  expect_match(said(), paste0("Files in this message: ", file), fixed = TRUE)
+  expect_match(said(), "Copies to: carol@example.com, dave@example.com", fixed = TRUE)
+  # Dropped by to_self, so not named
+  expect_no_match(said(to_self = TRUE), "Copies to")
 })
 
 test_that("send_log writes to ~/.mc/send_log.txt", {
@@ -244,7 +331,10 @@ test_that("mc_send attaches files to MIME message", {
     subject = "Attachment test", from = "alice@example.com",
     attachments = c(tmp1, tmp2)
   )
-  expect_false(is.null(captured_msg))
+  text <- as.character(captured_msg)
+  expect_match(text, paste0("filename=\"?", basename(tmp1)))
+  expect_match(text, paste0("filename=\"?", basename(tmp2)))
+  expect_match(text, jsonlite::base64_enc(charToRaw("fake pdf")), fixed = TRUE)
   unlink(c(tmp1, tmp2))
 })
 

@@ -155,7 +155,8 @@ test_that("frontmatter_set refuses a value that is not a plain id", {
 
 test_that("frontmatter_set refuses a file with two lines for the key", {
   p <- write_bytes("---\ndraft_id: a\ndraft_id: b\n---\nbody\n")
-  expect_error(frontmatter_set(p, "draft_id", "c"), "More than one")
+  expect_error(frontmatter_set(p, "draft_id", "c"), "Duplicate map key")
+  expect_equal(read_bytes(p), "---\ndraft_id: a\ndraft_id: b\n---\nbody\n")
 })
 
 test_that("frontmatter_set reads the block parse_frontmatter reads", {
@@ -297,4 +298,152 @@ test_that("frontmatter_set through a symlink writes the target and keeps the lin
   frontmatter_set(link, "draft_id", "r-1")
   expect_true(nzchar(Sys.readlink(link)))
   expect_equal(parse_frontmatter(real)$meta[["draft_id"]], "r-1")
+})
+
+# --- what a file may set, and what is the caller's ----------------------------
+
+capture_args <- function(fun, lines, ..., env = parent.frame()) {
+  p <- write_md(lines)
+  args <- NULL
+  local_mocked_bindings(
+    mc_draft = function(...) {
+      args <<- list(...)
+      invisible(NULL)
+    },
+    mc_send = function(...) {
+      args <<- list(...)
+      invisible(NULL)
+    },
+    .package = "mc"
+  )
+  suppressMessages(fun(p, ...))
+  args
+}
+draft_lines <- function(...) c("---", "to: a@x.com", "subject: Hi", ..., "---", "body")
+
+test_that("a file that sets one of the caller's arguments stops the call", {
+  for (line in c("to_self: true", "send_at: 60", "scheduler: launchd",
+                 "labels_create: false", "html: <p>x</p>", "sig_path: /tmp/other.html",
+                 "draft: true", "test: true")) {
+    p <- write_md(draft_lines(line))
+    field <- sub(":.*", "", line)
+    expect_error(mc_md_draft(p), paste("Not a frontmatter field:", field), fixed = TRUE)
+    expect_error(mc_md_send(p), paste("Not a frontmatter field:", field), fixed = TRUE)
+  }
+})
+
+test_that("a file may set every documented field, and others are ignored", {
+  args <- capture_args(mc_md_send, draft_lines(
+    "cc: [b@x.com]", "bcc: c@x.com", "from: me@x.com", "thread_id: t1",
+    "attachments: [/tmp/a.pdf]", "inline_images:", "  card: /tmp/card.png",
+    "labels: [project-x]", "sig: false", "status: ready"
+  ))
+  expect_equal(args$cc, "b@x.com")
+  expect_equal(args$bcc, "c@x.com")
+  expect_equal(args$from, "me@x.com")
+  expect_equal(args$thread_id, "t1")
+  expect_equal(args$attachments, "/tmp/a.pdf")
+  expect_equal(args$inline_images, c(card = "/tmp/card.png"))
+  expect_equal(args$labels, "project-x")
+  expect_false(args$sig)
+  expect_false("status" %in% names(args))
+  # The list strip_md_header() uses to tell a header never closed
+  expect_setequal(mc:::md_fields(), c(setdiff(names(args), c("path", "to_self")), "draft_id"))
+})
+
+test_that("a system label in a file stops a draft as well as a send", {
+  withr::local_options(mc.from = "me@x.com")
+  p <- write_md(draft_lines("thread_id: t1", "labels: [TRASH]"))
+  expect_error(mc_md_draft(p), "takes your own labels")
+  expect_error(mc_md_send(p), "takes your own labels")
+})
+
+test_that("an empty list in an optional field is the same as leaving it out", {
+  for (field in c("attachments", "cc", "bcc", "labels", "inline_images")) {
+    args <- capture_args(mc_md_send, draft_lines(paste0(field, ": []")))
+    expect_null(args[[field]], info = field)
+  }
+})
+
+test_that("a copy to self goes to the configured sender, not the file's from", {
+  withr::local_options(mc.from = "me@x.com")
+  p <- write_md(draft_lines("from: other@x.com"))
+  sent <- NULL
+  local_mocked_bindings(
+    gm_send_message = function(msg, ...) {
+      sent <<- msg
+      list(threadId = "t")
+    },
+    .package = "gmailr"
+  )
+  suppressMessages(mc_md_send(p, to_self = TRUE))
+  expect_equal(sent$header$To, "me@x.com")
+  suppressMessages(mc_md_send(p, override = list(to_self = TRUE)))
+  expect_equal(sent$header$To, "me@x.com")
+  # Named by the caller
+  suppressMessages(mc_md_send(p, to_self = TRUE, override = list(from = "third@x.com")))
+  expect_equal(sent$header$To, "third@x.com")
+  # A real send keeps the file's from
+  suppressMessages(mc_md_send(p))
+  expect_equal(sent$header$To, "a@x.com")
+  expect_equal(sent$header$From, "other@x.com")
+})
+
+test_that("an empty to_self, from or send_at in override stops the call", {
+  withr::local_options(mc.from = "me@x.com")
+  p <- write_md(draft_lines())
+  expect_error(mc_md_send(p, to_self = TRUE, override = list(to_self = NULL)), "`to_self` must be")
+  expect_error(mc_md_send(p, override = list(from = NULL)), "`from` must be")
+  expect_error(mc_md_send(p, to_self = TRUE, override = list(from = "")), "Empty address in: from")
+  expect_error(mc_md_send(p, override = list(send_at = NULL)), "`send_at` in `override` is empty")
+})
+
+test_that("override = list(draft_id = NULL) makes a new draft", {
+  p <- write_bytes("---\nto: a@x.com\nsubject: Hi\ndraft_id: \"r-file\"\n---\nbody\n")
+  captured <- NULL
+  mockery::stub(mc_md_draft, "mc_draft", function(...) {
+    captured <<- list(...)
+    invisible(list(draft_id = "r-new", thread_id = "t", message_id = "m"))
+  })
+  suppressMessages(mc_md_draft(p, override = list(draft_id = NULL)))
+  expect_null(captured$draft_id)
+  expect_equal(mc_md_meta(p)$draft_id, "r-new")
+})
+
+test_that("a draft's id is recorded in a file with blank lines above its header", {
+  p <- write_bytes("\n \n---\nto: a@x.com\nsubject: Hi\n---\nbody\n")
+  mockery::stub(mc_md_draft, "mc_draft", fake_draft("r-1"))
+  suppressMessages(mc_md_draft(p))
+  expect_equal(read_bytes(p),
+               "\n \n---\ndraft_id: \"r-1\"\nto: a@x.com\nsubject: Hi\n---\nbody\n")
+})
+
+test_that("a draft's id is recorded in every header the reader accepts", {
+  nbsp <- "\u00a0"
+  shapes <- c(" ---|to: a@x.com|subject: Hi|---|body|",
+              paste0(nbsp, "|---|to: a@x.com|subject: Hi|---|body|"),
+              paste0("---", nbsp, "|to: a@x.com|subject: Hi|---", nbsp, "|body|"),
+              "---|to: a@x.com|subject: Hi|---\v|body|",
+              "---|to: a@x.com|subject: Hi|---")
+  for (eol in c("\n", "\r\n", "\r")) for (shape in shapes) {
+    p <- write_bytes(gsub("|", eol, shape, fixed = TRUE))
+    before <- read_bytes(p)
+    mockery::stub(mc_md_draft, "mc_draft", fake_draft("r-1"))
+    expect_no_warning(suppressMessages(mc_md_draft(p)))
+    expect_equal(mc_md_meta(p)$draft_id, "r-1")
+    # That one line, and every other byte as it was
+    expect_equal(sub(paste0("draft_id: \"r-1\"", eol), "", read_bytes(p), fixed = TRUE, useBytes = TRUE),
+                 before, ignore_attr = TRUE)
+  }
+})
+
+test_that("a folded subject is one line, wherever it stands", {
+  for (after in list(character(), "status: ready")) {
+    lines <- c("---", "to: a@x.com", "subject: >", "  A long", "  subject", after, "---", "body")
+    expect_equal(capture_args(mc_md_send, lines)$subject, "A long subject")
+  }
+  # A break inside the value is still one too many
+  withr::local_options(mc.from = "me@x.com")
+  p <- write_md(c("---", "to: a@x.com", "subject: |", "  A", "  B", "---", "body"))
+  expect_error(mc_md_send(p), "Line break in: subject")
 })

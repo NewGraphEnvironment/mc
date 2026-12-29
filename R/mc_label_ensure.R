@@ -33,6 +33,10 @@
 mc_label_ensure <- function(label_names) {
   chk::chk_character(label_names)
   if (length(label_names) == 0) return(invisible(label_names))
+  # Every name before any is made, so a bad one leaves nothing half done
+  if (anyNA(label_names) || !all(nzchar(trimws(label_names)))) {
+    stop("`label_names` must not hold an empty name.", call. = FALSE)
+  }
 
   existing <- fetch_user_labels()
   sys <- system_labels()

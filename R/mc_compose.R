@@ -102,7 +102,7 @@ resolve_part <- function(part) {
     if (!file.exists(part)) {
       stop("File not found: ", part, call. = FALSE)
     }
-    raw <- paste(readLines(part, warn = FALSE), collapse = "\n")
+    raw <- read_md(part)
     raw <- strip_md_header(raw)
     return(commonmark::markdown_html(raw, extensions = TRUE))
   }

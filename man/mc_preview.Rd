@@ -33,8 +33,8 @@ creating a Gmail draft.
 }
 \details{
 Accepts either a raw HTML string or a path to a \code{.md} draft. When a
-\code{.md} path is passed, the frontmatter envelope (To / Cc / Subject /
-Thread / Attachments) is rendered above the body so recipient or
+\code{.md} path is passed, the frontmatter envelope (From / To / Cc /
+Subject / Thread / Attachments / Labels / Draft) is rendered above the body so recipient or
 subject mistakes are visible too.
 }
 \examples{
