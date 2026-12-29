@@ -495,12 +495,15 @@ send_log <- function(subject, to, status, detail = "") {
 #' @noRd
 send_notify <- function(title, body) {
   if (Sys.info()[["sysname"]] != "Darwin") return(invisible(NULL))
-  script <- paste0(
-    'display notification "', gsub('"', '\\\\"', body),
-    '" with title "mc" subtitle "', gsub('"', '\\\\"', title), '"'
+  # The text goes in as arguments of the script, each quoted so it stays whole
+  script <- c(
+    "on run argv",
+    'display notification (item 1 of argv) with title "mc" subtitle (item 2 of argv)',
+    "end run"
   )
+  args <- c(rbind("-e", shQuote(script)), "--", shQuote(c(body, title)))
   tryCatch(
-    system2("osascript", args = c("-e", script), stdout = FALSE, stderr = FALSE),
+    system2("osascript", args = args, stdout = FALSE, stderr = FALSE),
     error = function(e) NULL
   )
   invisible(NULL)
