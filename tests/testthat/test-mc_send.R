@@ -121,7 +121,7 @@ test_that("mc_send to_self overrides to/cc/bcc/thread_id", {
     cc = "carol@example.com", bcc = "dave@example.com",
     thread_id = "abc123", to_self = TRUE
   )
-  expect_false(is.null(captured_msg))
+  expect_equal(captured_msg$header$To, "alice@example.com")
 })
 
 test_that("send_log writes to ~/.mc/send_log.txt", {
@@ -136,9 +136,80 @@ test_that("send_log writes to ~/.mc/send_log.txt", {
   expect_match(last_line, "Test Subject")
 })
 
-test_that("send_notify does not error", {
-  # Just confirm it doesn't throw — notification may or may not appear
-  expect_no_error(mc:::send_notify("Test", "body text"))
+# A stand-in `osascript`, first on PATH, that writes down each argument it is
+# given. The real system2() runs, so what is read back is what the real program
+# would get, and no notification shows on a Mac that runs the tests.
+local_osascript <- function(status = 0, env = parent.frame()) {
+  dir <- withr::local_tempdir(.local_envir = env)
+  given <- file.path(dir, "given.txt")
+  program <- file.path(dir, "osascript")
+  writeLines(c(
+    "#!/bin/sh",
+    sprintf("for a in \"$@\"; do printf '%%s\\036' \"$a\"; done > %s", shQuote(given)),
+    paste("exit", status)
+  ), program)
+  Sys.chmod(program, "0755")
+  withr::local_path(dir, .local_envir = env)
+  local_mocked_bindings(
+    Sys.info = function() c(sysname = "Darwin"),
+    .package = "base", .env = env
+  )
+  function() {
+    text <- readChar(given, file.size(given), useBytes = TRUE)
+    Encoding(text) <- "UTF-8"
+    strsplit(text, "\036", fixed = TRUE)[[1]]
+  }
+}
+
+notify_args <- function(title, body) {
+  c("-e", "on run argv",
+    "-e", "display notification (item 1 of argv) with title \"mc\" subtitle (item 2 of argv)",
+    "-e", "end run",
+    "--", body, title)
+}
+
+test_that("notification text reaches osascript as whole arguments", {
+  skip_on_os("windows")
+  given <- local_osascript()
+  texts <- c(
+    "Planting plan",
+    "Pat O'Neil \"the planter\" <pat@example.com>",
+    "plan $(v2) `final` $5",
+    "a; b & c | d > e \\ * ~ #1 !",
+    "-e",
+    "two\nlines",
+    if (l10n_info()[["UTF-8"]]) "Caf\u00e9 \u2014 b\u00f6dy"
+  )
+  for (text in texts) {
+    mc:::send_notify(paste0("Sent: ", text), text)
+    expect_equal(given(), notify_args(paste0("Sent: ", text), text), info = text)
+    mc:::send_notify(text, paste0("To: ", text))
+    expect_equal(given(), notify_args(text, paste0("To: ", text)), info = text)
+  }
+})
+
+test_that("a failed scheduled send names the missing file in its notification", {
+  skip_on_os("windows")
+  given <- local_osascript()
+  missing <- "/nonexistent/plan $(v2) `final`.csv"
+  path <- withr::local_tempfile(fileext = ".json")
+  mc:::write_scheduled_args(
+    list(to = "bob@example.com", subject = "Planting plan",
+         from = "alice@example.com", html = "<p>x</p>", attachments = missing),
+    Sys.time(), path
+  )
+  expect_error(mc:::run_scheduled_send(path), "not found")
+  args <- given()
+  expect_length(args, 9)
+  expect_match(args[8], missing, fixed = TRUE)
+  expect_equal(args[9], "FAILED: Planting plan")
+})
+
+test_that("a notification that fails does not stop the send", {
+  skip_on_os("windows")
+  given <- local_osascript(status = 1)
+  expect_no_error(mc:::send_notify("Sent: Planting plan", "To: bob@example.com"))
+  expect_length(given(), 9)
 })
 
 test_that("default_from reads option then env then errors", {

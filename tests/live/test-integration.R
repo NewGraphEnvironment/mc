@@ -1,5 +1,5 @@
 # Integration tests — require live Gmail auth + explicit opt-in
-# Run with: MC_RUN_INTEGRATION=true devtools::test(filter = "integration")
+# Run with: MC_RUN_INTEGRATION=true Rscript -e 'testthat::test_dir("tests/live", package = "mc", load_package = "source")'
 # Test emails are trashed automatically after the run.
 
 skip_if_not(

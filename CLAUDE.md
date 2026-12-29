@@ -48,8 +48,9 @@ Mail Composer — compose, draft, and send emails from markdown via the Gmail AP
 ### Testing
 
 - Unit tests use `local_mocked_bindings()` on gmailr functions
-- Integration tests require `MC_RUN_INTEGRATION=true` (opt-in, skipped by default)
-- Run with: `MC_RUN_INTEGRATION=true devtools::test(filter = "integration")`
+- `tests/testthat/setup.R` gives the unit tests a home folder of their own and stops every Gmail sign-in and request, for a run of the suite or of one file. A single test run by hand after `load_all()` does not read it: that test has your real `~/.mc` and login
+- Integration tests are in `tests/live/`, out of the setup file's reach, and require `MC_RUN_INTEGRATION=true` (opt-in, skipped by default)
+- Run with: `MC_RUN_INTEGRATION=true Rscript -e 'testthat::test_dir("tests/live", package = "mc", load_package = "source")'`
 - Integration tests auto-trash all test emails via Gmail API after run (3 safeguards: `newer_than:1h`, subject verification, timestamp-to-second tag)
 - Test email bodies stamped with package version, R version, OS
 - `send_at` tests use `local_mocked_bindings()` on `caffeinate_send`
