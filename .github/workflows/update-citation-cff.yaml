@@ -16,4 +16,4 @@ permissions:
 
 jobs:
   update-citation:
-    uses: NewGraphEnvironment/flows/.github/workflows/r-citation-cff.yaml@3c5db1c0282bb01f61cef121db4514ed37e61b13
+    uses: NewGraphEnvironment/flows/.github/workflows/r-citation-cff.yaml@v1
