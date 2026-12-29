@@ -2,7 +2,7 @@
 
 ## Behaviour change
 
-* **A markdown file sets message fields, not options.** `mc_md_draft()` and `mc_md_send()` stop on `to_self`, `send_at`, `scheduler`, `labels_create`, `html`, `sig_path`, `draft` and `test` in a file, which were ignored before (`sig_path` was read). Pass them in the call. `?mc_md_send` lists the fields a file may set.
+* **A markdown file sets message fields, not options.** `mc_md_draft()` and `mc_md_send()` stop on `to_self`, `send_at`, `scheduler`, `labels_create`, `html` and `sig_path` in a file, which were ignored before (`sig_path` was read). Pass them in the call. They stop on the old names `draft` and `test` too: use `mc_md_draft()` and `to_self`. `?mc_md_send` lists the fields a file may set.
 * `to_self = TRUE` uses the configured sender, or `from` in `override`, not the file's `from`.
 * `labels` takes user labels only. For `TRASH`, `INBOX` and the like, use `mc_thread_modify()`.
 * An empty address, an empty `thread_id` and a line break in an address or the subject are errors, and so is an empty `to_self`, `from` or `send_at` in `override`.
@@ -16,7 +16,7 @@
 ## Fixes
 
 * Frontmatter may follow blank lines and may end the file. A header with fields and no closing `---`, or with other text above it, is an error.
-* A markdown file that is not UTF-8 is read as latin1, accents included.
+* Bytes in a markdown file that are not UTF-8 are read as Windows-1252, accents included.
 * `attachments: []`, `cc: []` and `bcc: []` in frontmatter mean none (#58).
 * No label is created when another name in the same call is empty or unknown.
 

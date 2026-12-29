@@ -32,9 +32,9 @@
 #' out.
 #'
 #' `to_self`, `send_at`, `scheduler`, `labels_create`, `html` and `sig_path`
-#' are for the caller to decide, so a file that sets one stops the call, as do
-#' the old names `draft` and `test`. Pass them in the call. Any other field,
-#' such as `status`, is ignored.
+#' are for the caller to decide, so a file that sets one stops the call. Pass
+#' them in the call. The old names `draft` and `test` stop it too: use
+#' [mc_md_draft()] and `to_self`. Any other field, such as `status`, is ignored.
 #'
 #' The header starts at the first line that is not blank and ends at the next
 #' `---` line. One that is never closed, or has other text above it, is an

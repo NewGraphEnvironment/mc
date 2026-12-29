@@ -155,7 +155,8 @@ test_that("frontmatter_set refuses a value that is not a plain id", {
 
 test_that("frontmatter_set refuses a file with two lines for the key", {
   p <- write_bytes("---\ndraft_id: a\ndraft_id: b\n---\nbody\n")
-  expect_error(frontmatter_set(p, "draft_id", "c"), "More than one")
+  expect_error(frontmatter_set(p, "draft_id", "c"), "Duplicate map key")
+  expect_equal(read_bytes(p), "---\ndraft_id: a\ndraft_id: b\n---\nbody\n")
 })
 
 test_that("frontmatter_set reads the block parse_frontmatter reads", {
@@ -415,6 +416,25 @@ test_that("a draft's id is recorded in a file with blank lines above its header"
   suppressMessages(mc_md_draft(p))
   expect_equal(read_bytes(p),
                "\n \n---\ndraft_id: \"r-1\"\nto: a@x.com\nsubject: Hi\n---\nbody\n")
+})
+
+test_that("a draft's id is recorded in every header the reader accepts", {
+  nbsp <- "\u00a0"
+  shapes <- c(" ---|to: a@x.com|subject: Hi|---|body|",
+              paste0(nbsp, "|---|to: a@x.com|subject: Hi|---|body|"),
+              paste0("---", nbsp, "|to: a@x.com|subject: Hi|---", nbsp, "|body|"),
+              "---|to: a@x.com|subject: Hi|---\v|body|",
+              "---|to: a@x.com|subject: Hi|---")
+  for (eol in c("\n", "\r\n", "\r")) for (shape in shapes) {
+    p <- write_bytes(gsub("|", eol, shape, fixed = TRUE))
+    before <- read_bytes(p)
+    mockery::stub(mc_md_draft, "mc_draft", fake_draft("r-1"))
+    expect_no_warning(suppressMessages(mc_md_draft(p)))
+    expect_equal(mc_md_meta(p)$draft_id, "r-1")
+    # That one line, and every other byte as it was
+    expect_equal(sub(paste0("draft_id: \"r-1\"", eol), "", read_bytes(p), fixed = TRUE, useBytes = TRUE),
+                 before, ignore_attr = TRUE)
+  }
 })
 
 test_that("a folded subject is one line, wherever it stands", {

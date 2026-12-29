@@ -79,15 +79,30 @@ mc_md_render <- function(path, sig = TRUE, sig_path = NULL) {
 
 #' Read a markdown file as one UTF-8 string (internal)
 #'
-#' Without a byte order mark. Text that is not valid UTF-8 is taken as latin1,
-#' so its accents survive and every later pattern can read it.
+#' Without a byte order mark. A byte that is not part of a UTF-8 character is
+#' read as Windows-1252 (latin1 with curly quotes and dashes), so a latin1 file
+#' keeps its accents, and so does a UTF-8 file with one such byte pasted in.
 #' @noRd
 read_md <- function(path) {
   bytes <- readBin(path, "raw", file.size(path))
   if (length(bytes) >= 3 && identical(bytes[1:3], as.raw(c(0xef, 0xbb, 0xbf)))) bytes <- bytes[-(1:3)]
-  text <- rawToChar(bytes[bytes != 0])
+  bytes <- bytes[bytes != 0]
+  text <- rawToChar(bytes)
   Encoding(text) <- "UTF-8"
-  if (!validUTF8(text)) text <- iconv(text, "latin1", "UTF-8")
+  if (!validUTF8(text)) {
+    stray <- gregexpr(paste0(
+      "(?:[\\xC2-\\xDF][\\x80-\\xBF]|\\xE0[\\xA0-\\xBF][\\x80-\\xBF]|",
+      "[\\xE1-\\xEC\\xEE\\xEF][\\x80-\\xBF]{2}|\\xED[\\x80-\\x9F][\\x80-\\xBF]|",
+      "\\xF0[\\x90-\\xBF][\\x80-\\xBF]{2}|[\\xF1-\\xF3][\\x80-\\xBF]{3}|",
+      "\\xF4[\\x80-\\x8F][\\x80-\\xBF]{2})(*SKIP)(*FAIL)|[\\x80-\\xFF]"
+    ), rawToChar(bytes), perl = TRUE, useBytes = TRUE)[[1]]
+    parts <- as.list(bytes)
+    parts[stray] <- lapply(bytes[stray], function(b) {
+      charToRaw(iconv(rawToChar(b), "CP1252", "UTF-8", sub = "?"))
+    })
+    text <- rawToChar(unlist(parts))
+    Encoding(text) <- "UTF-8"
+  }
   sub("\n$", "", gsub("\r\n?", "\n", text))
 }
 
@@ -95,46 +110,99 @@ read_md <- function(path) {
 #' Split a markdown file's YAML header from its body (internal)
 #'
 #' The one reader of where a header starts and ends, shared by
-#' `strip_md_header()` and `parse_frontmatter()`, so the two agree. It goes
-#' line by line:
-#' - A header opens at a `---` that is the first line with anything on it, and
-#'   closes at the next `---` line, which may end the file.
-#' - Between them stands YAML: keys, comments, list items and indented lines.
-#'   Where one of `md_fields()` is set and something else follows, or no `---`
-#'   does, the header was never closed, and that is an error.
-#' - A `---` with no field after it is a rule in the text, or the empty header
-#'   that a body may start with.
+#' `strip_md_header()`, `parse_frontmatter()` and `frontmatter_set()`.
+#' A header opens at a `---` that is the first line with anything on it and
+#' closes at the next `---` line, which may end the file. YAML decides what
+#' the lines between are:
+#' - Keys and values, or nothing: a header.
+#' - Lines of the email template (`**To:** ...`): a header with no fields.
+#' - Anything else is text between two rules, unless it sets one of
+#'   `md_fields()` or starts with a key. Then it is a header that was not
+#'   closed or is not valid YAML, and that is an error.
 #'
 #' @param md Character string of raw markdown.
-#' @return `NULL` when `md` has no header, else a list with `yaml` and `body`.
+#' @return `NULL` when `md` has no header, else a list with `meta`, `body`, and
+#'   `open` and `close`, the line numbers of the two `---`.
 #' @noRd
 split_md_header <- function(md) {
-  # With a line break added, or strsplit() drops an empty last line
-  lines <- strsplit(paste0(md, "\n"), "\n", fixed = TRUE)[[1]]
-  blank <- "^[\\s\u00a0]*$"
-  open <- which(!grepl(blank, lines, perl = TRUE))[1]
-  if (is.na(open) || !grepl("^\\s*---\\s*$", lines[open], perl = TRUE)) return(NULL)
+  lines <- md_lines(md)
+  open <- which(!is_blank(lines))[1]
+  if (is.na(open) || !is_md_rule(sub("^\\s+", "", lines[open], perl = TRUE))) return(NULL)
 
   after <- seq_along(lines)[-seq_len(open)]
-  close <- after[grepl("^---\\s*$", lines[after], perl = TRUE)][1]
-  block <- if (is.na(close)) lines[after] else lines[after[after < close]]
-  sets_field <- any(is_md_field(block))
-  is_yaml <- all(grepl(blank, block, perl = TRUE) |
-                   grepl("^(?:\\s|#|- |-$|[\\]}])", block, perl = TRUE) |
-                   grepl("^[\"']?[\\w.-]+[\"']?\\s*:(?:\\s|$)", block, perl = TRUE))
-
-  if (sets_field && (is.na(close) || !is_yaml)) {
+  close <- after[is_md_rule(lines[after])][1]
+  if (is.na(close)) {
+    if (!any(is_md_field(lines[after]))) return(NULL)
     stop("The header opened by `---` is never closed. Add a `---` line after ",
          "its last field.", call. = FALSE)
   }
-  # On the first line, a closed block of other keys, or an empty one, is a header
-  if (is.na(close) || !is_yaml || (!sets_field && open > 1)) return(NULL)
 
-  body <- lines[after[after > close]]
-  start <- which(!grepl("^\\s*$", body, perl = TRUE))[1]
-  if (!is.na(start)) body <- body[start:length(body)]
-  list(yaml = paste(block, collapse = "\n"), body = paste(body, collapse = "\n"))
+  block <- lines[after[after < close]]
+  yaml <- read_header_yaml(block)
+  if (!yaml$is_map) {
+    filled <- block[!is_blank(block)]
+    template <- all(grepl("^\\s*\\*\\*[^*]+\\*\\*", filled, perl = TRUE)) && any(is_md_field(filled))
+    if (!template) {
+      starts_with_key <- isTRUE(is_md_key(grep("^\\s*#", filled, value = TRUE, invert = TRUE, perl = TRUE))[1])
+      if (!any(is_md_field(filled)) && !starts_with_key) return(NULL)
+      stop("The lines between the first two `---` are not a header mc can read",
+           if (!is.null(yaml$error)) paste0(" (", yaml$error, ")"),
+           ". If the header has no `---` after its last field, add one.", call. = FALSE)
+    }
+  }
+
+  list(meta = yaml$meta, body = md_body(lines[after[after > close]]), open = open, close = close)
 }
+
+
+#' Join the lines of a body, without the empty ones it starts with (internal)
+#' @noRd
+md_body <- function(lines) {
+  start <- which(!grepl("^\\s*$", lines, perl = TRUE))[1]
+  if (!is.na(start)) lines <- lines[start:length(lines)]
+  paste(lines, collapse = "\n")
+}
+
+
+#' Read the lines of a header as YAML (internal)
+#'
+#' `!expr` is read as text.
+#' @return List: `is_map`, whether they are keys and values or empty, `meta`,
+#'   the values (an empty list when not), and `error`, YAML's message or `NULL`.
+#' @noRd
+read_header_yaml <- function(lines) {
+  error <- NULL
+  meta <- tryCatch(
+    suppressWarnings(yaml::yaml.load(paste(lines, collapse = "\n"), eval.expr = FALSE)),
+    error = function(e) {
+      error <<- conditionMessage(e)
+      NULL
+    }
+  )
+  is_map <- is.null(error) && (is.null(meta) || (is.list(meta) && !is.null(names(meta))))
+  list(is_map = is_map, meta = if (is_map && length(meta)) meta else list(), error = error)
+}
+
+
+#' The lines of a text, an empty last one included (internal)
+#' @noRd
+md_lines <- function(md) {
+  # With a line break added, or strsplit() drops an empty last line
+  strsplit(paste0(md, "\n"), "\n", fixed = TRUE)[[1]]
+}
+
+
+#' Which lines are blank, a `---`, or a YAML key? (internal)
+#'
+#' A no-break space, which pasted text can hold, counts as a space.
+#' @noRd
+is_blank <- function(lines) grepl("^[\\s\u00a0]*$", lines, perl = TRUE)
+
+#' @noRd
+is_md_rule <- function(lines) grepl("^---[\\s\u00a0]*$", lines, perl = TRUE)
+
+#' @noRd
+is_md_key <- function(lines) grepl("^[\"']?[\\w.-]+[\"']?\\s*:(?:\\s|$)", lines, perl = TRUE)
 
 
 #' The fields a markdown file's header may set (internal)
@@ -148,9 +216,11 @@ md_fields <- function() {
 
 
 #' Which lines set one of `md_fields()`? (internal)
+#'
+#' As YAML (`to: ...`) or as the email template writes it (`**To:** ...`).
 #' @noRd
 is_md_field <- function(lines) {
-  grepl(paste0("^[\\s\u00a0]*[\"']?(?:", paste(md_fields(), collapse = "|"), ")[\"']?\\s*:"),
+  grepl(paste0("^[\\s\u00a0]*[\"'*]*(?:", paste(md_fields(), collapse = "|"), ")[\"'*]*\\s*:"),
         lines, ignore.case = TRUE, perl = TRUE)
 }
 
@@ -160,8 +230,8 @@ is_md_field <- function(lines) {
 #' Handles two header styles:
 #' - YAML frontmatter: see `split_md_header()`.
 #' - Legacy compost template header: strips everything up to and including the
-#'   first `---\n`. Fields right after that `---` are a YAML header with
-#'   something above it, which is an error.
+#'   first `---\n`. A YAML header right after that `---` has something above
+#'   it, which is an error.
 #'
 #' Used by both [mc_md_render()] and `resolve_part()` in [mc_compose()].
 #' If no `---` is found, the full text is returned unchanged.
@@ -172,15 +242,37 @@ strip_md_header <- function(md) {
   header <- split_md_header(md)
   if (!is.null(header)) return(header$body)
   # A lone `---` on the first line, above plain text
-  if (grepl("^---\\s*\\n", md, perl = TRUE)) return(md)
-  if (!grepl("---", md, fixed = TRUE)) return(md)
-  body <- sub("^[\\s\\S]*?---\\s*\\n", "", md, perl = TRUE)
-  first <- strsplit(trimws(body, "left", "[\\h\\v]"), "\n", fixed = TRUE)[[1]][1]
-  if (!identical(body, md) && isTRUE(is_md_field(first))) {
-    stop("The header has something above its opening `---`. ",
-         "Only blank lines may come before it.", call. = FALSE)
+  if (is_md_rule(md_lines(md)[1])) return(md)
+  lines <- md_lines(md)
+  # A line that ends in `---`, with a line after it
+  rule <- grep("---[\\s\u00a0]*$", lines[-length(lines)], perl = TRUE)[1]
+  if (is.na(rule)) return(md)
+  body <- md_body(lines[-seq_len(rule)])
+  if (starts_with_header(body)) {
+    stop("The header has something above its opening `---`. Only blank lines ",
+         "may come before it. If those lines are text, write `\\:` for their colons.",
+         call. = FALSE)
   }
   body
+}
+
+
+#' Does a text start with the fields of a header? (internal)
+#'
+#' Either YAML with one of `md_fields()` up to the next `---`, or a first
+#' paragraph of two or more keys, one of them such a field. One line that only
+#' looks like a field (`To: all staff`) is text.
+#' @noRd
+starts_with_header <- function(text) {
+  lines <- md_lines(text)
+  close <- which(is_md_rule(lines))[1]
+  if (!is.na(close)) {
+    meta <- read_header_yaml(lines[seq_len(close - 1)])$meta
+    if (any(tolower(names(meta)) %in% md_fields())) return(TRUE)
+  }
+  lines <- lines[cumsum(!is_blank(lines)) > 0]
+  first <- lines[cumsum(is_blank(lines)) == 0]
+  sum(is_md_key(first)) > 1 && any(is_md_key(first) & is_md_field(first))
 }
 
 
@@ -188,7 +280,7 @@ strip_md_header <- function(md) {
 #'
 #' Returns `list(meta = <named list>, body = <character>)`. When the file
 #' has no YAML frontmatter, `meta` is an empty list and `body` is the full
-#' file contents. `!expr` is read as text.
+#' file contents.
 #'
 #' @param path Path to the markdown file.
 #' @return List with `meta` (named list) and `body` (character).
@@ -201,9 +293,7 @@ parse_frontmatter <- function(path) {
     error = function(e) stop(path, ": ", conditionMessage(e), call. = FALSE)
   )
   if (is.null(header)) return(list(meta = list(), body = raw))
-  meta <- yaml::yaml.load(header$yaml, eval.expr = FALSE)
-  if (is.null(meta)) meta <- list()
-  list(meta = meta, body = header$body)
+  header[c("meta", "body")]
 }
 
 
@@ -227,28 +317,23 @@ frontmatter_set <- function(path, key, value) {
   # Write the file a symlink points to, not over the link: the rename below
   # replaces whatever sits at `path`.
   path <- normalizePath(path, mustWork = TRUE)
+  header <- split_md_header(read_md(path))
+  if (is.null(header)) stop("No YAML frontmatter block found in ", path, call. = FALSE)
+  # The same lines, each with its own line ending
   txt <- rawToChar(readBin(path, "raw", file.size(path)))
-  # The block parse_frontmatter() reads, with its line endings kept
-  hit <- regmatches(txt, regexec(
-    "^((?:\\xEF\\xBB\\xBF)?(?:[ \\t]*\\r?\\n)*---[ \\t]*\\r?\\n)([\\s\\S]*?)(\\r?\\n---[ \\t]*(?:\\r?\\n|$))([\\s\\S]*)$",
-    txt, perl = TRUE, useBytes = TRUE
-  ))[[1]]
-  if (length(hit) == 0) {
-    stop("No YAML frontmatter block found in ", path, call. = FALSE)
-  }
-  block <- hit[3]
-  eol <- if (grepl("\\r\\n$", hit[2], useBytes = TRUE)) "\r\n" else "\n"
+  lines <- regmatches(txt, gregexpr("[^\\r\\n]*(?:\\r\\n|\\r|\\n)|[^\\r\\n]+$", txt,
+                                    perl = TRUE, useBytes = TRUE))[[1]]
   line <- paste0(key, ': "', value, '"')
-  pattern <- paste0("(?m)^", key, ":[^\\r\\n]*")
-  n <- lengths(regmatches(block, gregexpr(pattern, block, perl = TRUE, useBytes = TRUE)))
-  if (n > 1) stop("More than one `", key, ":` line in ", path, call. = FALSE)
-  block <- if (n == 1) {
-    sub(pattern, line, block, perl = TRUE, useBytes = TRUE)
+  block <- seq_len(header$close - header$open - 1) + header$open
+  at <- block[grepl(paste0("^", key, ":"), lines[block], perl = TRUE, useBytes = TRUE)]
+  if (length(at) > 0) {
+    lines[at] <- sub("^[^\\r\\n]*", line, lines[at], perl = TRUE, useBytes = TRUE)
   } else {
-    paste0(line, eol, block)
+    eol <- sub("^[^\\r\\n]*", "", lines[header$open], perl = TRUE, useBytes = TRUE)
+    lines <- append(lines, paste0(line, eol), after = header$open)
   }
   tmp <- tempfile(tmpdir = dirname(path), fileext = ".md")
-  writeBin(charToRaw(paste0(hit[2], block, hit[4], hit[5])), tmp)
+  writeBin(unlist(lapply(lines, charToRaw)), tmp)
   # Read the result back before it replaces the file: the key must read as the
   # value and every other key as it did. A block the line cannot be added to
   # (flow style, say) is refused and the file left alone.

@@ -43,9 +43,9 @@ only \code{\link[=mc_md_draft]{mc_md_draft()}} uses. \code{labels} takes your ow
 out.
 
 \code{to_self}, \code{send_at}, \code{scheduler}, \code{labels_create}, \code{html} and \code{sig_path}
-are for the caller to decide, so a file that sets one stops the call, as do
-the old names \code{draft} and \code{test}. Pass them in the call. Any other field,
-such as \code{status}, is ignored.
+are for the caller to decide, so a file that sets one stops the call. Pass
+them in the call. The old names \code{draft} and \code{test} stop it too: use
+\code{\link[=mc_md_draft]{mc_md_draft()}} and \code{to_self}. Any other field, such as \code{status}, is ignored.
 
 The header starts at the first line that is not blank and ends at the next
 \verb{---} line. One that is never closed, or has other text above it, is an

@@ -79,8 +79,7 @@ test_that("a header that is not closed, or not at the top, stops the call", {
     "---\nto: a@x.com\nsubject: Hi\n\nBody",
     "---\n  to: a@x.com\n\nBody",
     "---\n\"to\": a@x.com\n\nBody",
-    "---\nto: a@x.com\nsubject: Hi\n\nHi Bob,\n\n---\n\nMore",
-    "---\nto: a@x.com\n...\nBody\n\n---\n\nMore"
+    "---\n**To:** a@x.com\n\nBody"
   )
   for (text in shapes) {
     p <- write_raw(text)
@@ -91,8 +90,66 @@ test_that("a header that is not closed, or not at the top, stops the call", {
   expect_error(mc_send(p, to = "a@x.com", subject = "Hi", from = "me@x.com"), "never closed")
   expect_error(mc_compose(p), "never closed")
 
-  p <- write_raw("<!-- note -->\n---\nto: a@x.com\n---\nBody")
-  expect_error(render(p), "something above its opening")
+  # Closed by a rule further down, or not valid YAML
+  for (text in c("---\nto: a@x.com\nsubject: Hi\n\nHi Bob,\n\n---\n\nMore",
+                 "---\nto: a@x.com\n...\nBody\n\n---\n\nMore",
+                 "---\nto: a@x.com\nsubject: [Hi\n---\nBody",
+                 "---\n# note\nstatus: [ready\nowner: me\n---\nBody",
+                 "---\nFor Pat\nto: a@x.com\n---\nBody",
+                 "---\nto: a@x.com\nto: b@x.com\n---\nBody")) {
+    p <- write_raw(text)
+    expect_error(render(p), "not a header mc can read", info = text)
+    expect_error(mc_md_meta(p), "not a header mc can read", info = text)
+  }
+
+  for (text in c("<!-- note -->\n---\nto: a@x.com\n---\nBody",
+                 "<!-- note -->\n---\nstatus: ready\nto: a@x.com\nbcc: b@x.com\n---\nBody",
+                 "<!-- note -->\n---\n# envelope\nto: a@x.com\n---\nBody",
+                 "<!-- note -->\n---\nstatus: ready\nto: a@x.com\n\nBody")) {
+    expect_error(render(write_raw(text)), "something above its opening", info = text)
+  }
+})
+
+test_that("a closed header is read whatever its keys and values look like", {
+  headers <- c(
+    "to: a@x.com\nbcc: b@x.com\nReply by: Friday",
+    "to: a@x.com\nbcc: b@x.com\nr\u00e9sum\u00e9: x\na/b: y",
+    "to: a@x.com\nsubject: \"Hi\nthere\"\nbcc: b@x.com",
+    "to: [a@x.com,\nc@x.com]\nbcc: b@x.com",
+    "{to: a@x.com, subject: Hi, bcc: b@x.com}",
+    "? to\n: a@x.com\n? bcc\n: b@x.com"
+  )
+  for (header in headers) {
+    p <- write_raw(paste0("---\n", header, "\n---\nBody"))
+    expect_equal(render(p), "<p>Body</p>\n", info = header)
+    expect_equal(mc_md_meta(p)[["bcc"]], "b@x.com", info = header)
+  }
+  # No field of a message, and the template's bold lines between two rules
+  for (header in c("status: ready\nProject lead: Pat", "**To:** a@x.com\n\n**Bcc:** b@x.com")) {
+    for (above in c("", "\n")) {
+      p <- write_raw(paste0(above, "---\n", header, "\n---\nBody"))
+      expect_equal(render(p), "<p>Body</p>\n", info = header)
+    }
+  }
+})
+
+test_that("text below the template's header may open like a field", {
+  top <- "# Title\n\n**To:** x\n\n---"
+  for (body in c("To: all staff\n\nBody", "From: the crew, some news.\n\nBody\n\n---\n\nMore",
+                 "Note: one\nPlace: two\n\nBody")) {
+    html <- render(write_raw(paste0(top, "\n\n", body)))
+    expect_match(html, sub(":.*", ":", body), info = body)
+    expect_match(html, "Body", info = body)
+    expect_no_match(html, "Title", info = body)
+  }
+  expect_match(render(write_raw(paste0(top, "\n\nTo\\: all\n---\nBody"))), "To: all")
+  expect_equal(render(write_raw(paste0(top, "\u00a0\nBody"))), "<p>Body</p>\n")
+})
+
+test_that("a byte that is not UTF-8 is read as Windows-1252, and the rest is kept", {
+  mixed <- c(charToRaw(enc2utf8("Caf\u00e9 \u65e5\u672c \U0001f600 it")), as.raw(0x92), charToRaw("s"))
+  expect_equal(read_md(write_raw(mixed)), "Caf\u00e9 \u65e5\u672c \U0001f600 it\u2019s")
+  expect_equal(read_md(write_raw(as.raw(c(0x43, 0xe9, 0x74, 0xe9, 0x81)))), "C\u00e9t\u00e9?")
 })
 
 test_that("a --- with no field after it is a rule, or an empty header", {
