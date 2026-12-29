@@ -22,6 +22,7 @@
 <url><loc>https://newgraphenvironment.github.io/mc/reference/mc_md_send.html</loc></url>
 <url><loc>https://newgraphenvironment.github.io/mc/reference/mc_message_find.html</loc></url>
 <url><loc>https://newgraphenvironment.github.io/mc/reference/mc_preview.html</loc></url>
+<url><loc>https://newgraphenvironment.github.io/mc/reference/mc_scheduled.html</loc></url>
 <url><loc>https://newgraphenvironment.github.io/mc/reference/mc_scroll.html</loc></url>
 <url><loc>https://newgraphenvironment.github.io/mc/reference/mc_send.html</loc></url>
 <url><loc>https://newgraphenvironment.github.io/mc/reference/mc_sig.html</loc></url>
@@ -29,6 +30,7 @@
 <url><loc>https://newgraphenvironment.github.io/mc/reference/mc_thread_find.html</loc></url>
 <url><loc>https://newgraphenvironment.github.io/mc/reference/mc_thread_modify.html</loc></url>
 <url><loc>https://newgraphenvironment.github.io/mc/reference/mc_thread_read.html</loc></url>
+<url><loc>https://newgraphenvironment.github.io/mc/reference/mc_unschedule.html</loc></url>
 <url><loc>https://newgraphenvironment.github.io/mc/reference/md_dispatch_args.html</loc></url>
 <url><loc>https://newgraphenvironment.github.io/mc/reference/run_scheduled_send.html</loc></url>
 </urlset>

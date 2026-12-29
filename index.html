@@ -191,9 +191,15 @@
 <li>
 <code>STARTED</code> at fire, just before the actual send</li>
 <li>
-<code>SENT</code> / <code>SKIPPED</code> / <code>FAILED</code> at outcome</li>
+<code>SENT</code> / <code>SKIPPED</code> / <code>FAILED</code> at outcome, with any warning, such as a label that could not be applied</li>
+<li>
+<code>CANCELLED</code> when <code><a href="reference/mc_unschedule.html">mc_unschedule()</a></code> removed it</li>
 </ul>
-<p>A <code>SCHEDULED</code> line with no follow-up <code>STARTED</code> means the bg process died before firing — the failure mode that the OS-native backends solve.</p>
+<p>A <code>SCHEDULED</code> line with none of the others after its time means the job never began to send: with callr, its R process died before firing, the failure mode that the OS-native backends solve.</p>
+<p><code><a href="reference/mc_scheduled.html">mc_scheduled()</a></code> lists the sends waiting with the operating system, and those that did not go out. <code><a href="reference/mc_unschedule.html">mc_unschedule()</a></code> cancels one:</p>
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="reference/mc_scheduled.html">mc_scheduled</a></span><span class="op">(</span><span class="op">)</span></span>
+<span><span class="fu"><a href="reference/mc_unschedule.html">mc_unschedule</a></span><span class="op">(</span><span class="st">"20260224090011-k3x9q2ab"</span><span class="op">)</span></span></code></pre></div>
 <p>If the machine is asleep at the send time, the send fires when it wakes, within a 5-minute grace period; past that it is skipped and logged as <code>SKIPPED</code>, so a stale email never goes out hours late. With the callr backend, <code>caffeinate</code> also keeps a Mac awake until the email sends.</p>
 <p>Outcomes also trigger a macOS desktop notification on success, skip, or failure.</p>
 </div>
@@ -201,25 +207,25 @@
 <h2 id="labels">Labels<a class="anchor" aria-label="anchor" href="#labels"></a>
 </h2>
 <p>Apply Gmail labels to threads via <code>mc_send(labels = ...)</code> or in YAML frontmatter as <code>labels:</code>. Missing user labels are auto-created on first use (via <code><a href="reference/mc_label_ensure.html">mc_label_ensure()</a></code>):</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/mc_send.html">mc_send</a></span><span class="op">(</span><span class="st">"draft.md"</span>,</span>
 <span>        to <span class="op">=</span> <span class="st">"brandon@example.com"</span>,</span>
 <span>        subject <span class="op">=</span> <span class="st">"Cottonwood plugs"</span>,</span>
 <span>        labels <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"project-x"</span>, <span class="st">"urgent"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<div class="sourceCode" id="cb13"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a><span class="pp">---</span></span>
-<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a><span class="fu">to</span><span class="kw">:</span><span class="at"> brandon@example.com</span></span>
-<span id="cb13-3"><a href="#cb13-3" tabindex="-1"></a><span class="fu">subject</span><span class="kw">:</span><span class="at"> Cottonwood plugs</span></span>
-<span id="cb13-4"><a href="#cb13-4" tabindex="-1"></a><span class="fu">labels</span><span class="kw">:</span></span>
-<span id="cb13-5"><a href="#cb13-5" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> project-x</span></span>
-<span id="cb13-6"><a href="#cb13-6" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> urgent</span></span>
-<span id="cb13-7"><a href="#cb13-7" tabindex="-1"></a><span class="pp">---</span></span></code></pre></div>
+<div class="sourceCode" id="cb14"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb14-1"><a href="#cb14-1" tabindex="-1"></a><span class="pp">---</span></span>
+<span id="cb14-2"><a href="#cb14-2" tabindex="-1"></a><span class="fu">to</span><span class="kw">:</span><span class="at"> brandon@example.com</span></span>
+<span id="cb14-3"><a href="#cb14-3" tabindex="-1"></a><span class="fu">subject</span><span class="kw">:</span><span class="at"> Cottonwood plugs</span></span>
+<span id="cb14-4"><a href="#cb14-4" tabindex="-1"></a><span class="fu">labels</span><span class="kw">:</span></span>
+<span id="cb14-5"><a href="#cb14-5" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> project-x</span></span>
+<span id="cb14-6"><a href="#cb14-6" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> urgent</span></span>
+<span id="cb14-7"><a href="#cb14-7" tabindex="-1"></a><span class="pp">---</span></span></code></pre></div>
 <p>Pass <code>labels_create = FALSE</code> for strict typo-guard (errors on unknown labels). After-the-fact labelling on existing threads via <code>mc_thread_modify(thread_id, add = ...)</code> — also accepts Gmail system labels like <code>INBOX</code>, <code>STARRED</code>, <code>TRASH</code> for archive / star / trash workflows.</p>
 </div>
 <div class="section level2">
 <h2 id="sending-to-yourself">Sending to yourself<a class="anchor" aria-label="anchor" href="#sending-to-yourself"></a>
 </h2>
 <p><code>to_self = TRUE</code> redirects to your own address, strips CC/BCC, and ignores <code>thread_id</code>:</p>
-<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/mc_send.html">mc_send</a></span><span class="op">(</span><span class="st">"draft.md"</span>,</span>
 <span>        to <span class="op">=</span> <span class="st">"brandon@example.com"</span>,</span>
 <span>        subject <span class="op">=</span> <span class="st">"Cottonwood plugs"</span>,</span>

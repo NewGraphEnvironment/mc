@@ -137,6 +137,10 @@ mc_send(
   number of minutes from now. Default `NULL` (send now). Scheduling is
   inherently a send, which is why it lives here and not on
   [`mc_draft()`](https://newgraphenvironment.github.io/mc/reference/mc_draft.md).
+  [`mc_scheduled()`](https://newgraphenvironment.github.io/mc/reference/mc_scheduled.md)
+  lists what is waiting and
+  [`mc_unschedule()`](https://newgraphenvironment.github.io/mc/reference/mc_unschedule.md)
+  cancels one.
 
 - scheduler:
 
@@ -145,7 +149,7 @@ mc_send(
   `NULL` uses `"auto"` on macOS and Linux, where the OS owns the job and
   it survives the R session exiting, and `"callr"` elsewhere, with a
   warning that its send can be dropped. An explicit `"auto"` errors on a
-  platform with no OS-native backend. Ignored when `send_at` is `NULL`.
+  platform with no OS-native backend. An error when `send_at` is `NULL`.
 
 ## Value
 

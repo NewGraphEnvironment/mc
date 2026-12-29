@@ -26,6 +26,8 @@
   : Search Gmail at the message level
 - [`mc_preview()`](https://newgraphenvironment.github.io/mc/reference/mc_preview.md)
   : Preview composed HTML in a browser before sending
+- [`mc_scheduled()`](https://newgraphenvironment.github.io/mc/reference/mc_scheduled.md)
+  : List scheduled sends that have not gone out
 - [`mc_scroll()`](https://newgraphenvironment.github.io/mc/reference/mc_scroll.md)
   : Wrap a table in a scrollable container for email
 - [`mc_send()`](https://newgraphenvironment.github.io/mc/reference/mc_send.md)
@@ -41,3 +43,5 @@
   etc.)
 - [`mc_thread_read()`](https://newgraphenvironment.github.io/mc/reference/mc_thread_read.md)
   : Read all messages in a Gmail thread
+- [`mc_unschedule()`](https://newgraphenvironment.github.io/mc/reference/mc_unschedule.md)
+  : Cancel a scheduled send

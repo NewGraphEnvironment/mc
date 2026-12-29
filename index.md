@@ -201,10 +201,27 @@ auditable from the log alone:
 
 - `SCHEDULED` at submission with the target time
 - `STARTED` at fire, just before the actual send
-- `SENT` / `SKIPPED` / `FAILED` at outcome
+- `SENT` / `SKIPPED` / `FAILED` at outcome, with any warning, such as a
+  label that could not be applied
+- `CANCELLED` when
+  [`mc_unschedule()`](https://newgraphenvironment.github.io/mc/reference/mc_unschedule.md)
+  removed it
 
-A `SCHEDULED` line with no follow-up `STARTED` means the bg process died
-before firing — the failure mode that the OS-native backends solve.
+A `SCHEDULED` line with none of the others after its time means the job
+never began to send: with callr, its R process died before firing, the
+failure mode that the OS-native backends solve.
+
+[`mc_scheduled()`](https://newgraphenvironment.github.io/mc/reference/mc_scheduled.md)
+lists the sends waiting with the operating system, and those that did
+not go out.
+[`mc_unschedule()`](https://newgraphenvironment.github.io/mc/reference/mc_unschedule.md)
+cancels one:
+
+``` r
+
+mc_scheduled()
+mc_unschedule("20260224090011-k3x9q2ab")
+```
 
 If the machine is asleep at the send time, the send fires when it wakes,
 within a 5-minute grace period; past that it is skipped and logged as

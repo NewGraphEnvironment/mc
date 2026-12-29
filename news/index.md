@@ -16,17 +16,39 @@
   and `to_self`.
   [`?mc_md_send`](https://newgraphenvironment.github.io/mc/reference/mc_md_send.md)
   lists the fields a file may set.
+
 - `to_self = TRUE` uses the configured sender, or `from` in `override`,
   not the file’s `from`.
+
 - `labels` takes user labels only. For `TRASH`, `INBOX` and the like,
   use
   [`mc_thread_modify()`](https://newgraphenvironment.github.io/mc/reference/mc_thread_modify.md).
+  A send already waiting with one of those fails at its time; schedule
+  it again.
+
 - An empty address, an empty `thread_id` and a line break in an address
   or the subject are errors, and so is an empty `to_self`, `from` or
   `send_at` in `override`.
 
+- `~/.mc` has mode 0700.
+
+- `scheduler` with an empty `send_at` is an error in
+  [`mc_send()`](https://newgraphenvironment.github.io/mc/reference/mc_send.md);
+  it sent at once before.
+
 ### New
 
+- **[`mc_scheduled()`](https://newgraphenvironment.github.io/mc/reference/mc_scheduled.md)
+  lists the scheduled sends that have not gone out**, waiting, failed or
+  late, and
+  **[`mc_unschedule()`](https://newgraphenvironment.github.io/mc/reference/mc_unschedule.md)
+  cancels one**.
+- The send log records more of what happens to a scheduled send: a file
+  that cannot be read, warnings such as a label that was not applied,
+  and the address a copy to self went to. A send that fails or is
+  skipped stays in
+  [`mc_scheduled()`](https://newgraphenvironment.github.io/mc/reference/mc_scheduled.md),
+  but for one with `scheduler = "callr"`, which is in the log only.
 - The preview shows From, Labels and Draft, and leaves the signature out
   when the file says `sig: false`.
 - The files in a message, and its `cc` and `bcc`, are printed before it
@@ -42,6 +64,11 @@
   accents included.
 - `attachments: []`, `cc: []` and `bcc: []` in frontmatter mean none
   ([\#58](https://github.com/NewGraphEnvironment/mc/issues/58)).
+- A scheduled send is reported as scheduled only once the scheduler has
+  it, and on macOS one set for the current minute goes out at the start
+  of the next.
+- A log that cannot be written no longer stops a scheduled send, or
+  marks one that went as failed.
 - No label is created when another name in the same call is empty or
   unknown.
 
