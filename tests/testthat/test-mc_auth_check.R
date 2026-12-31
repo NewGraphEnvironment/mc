@@ -175,6 +175,10 @@ test_that("mc_auth_check looks at the account a send signs in as", {
   withr::local_envvar(GMAILR_EMAIL = "box@example.com")
   cache <- local_token_cache(list("aaa1_box@example.com" = fake_token("proj_new")))
   expect_message(mc_auth_check(cache = cache), "Cached token for box@example.com")
+  # One chosen in the session comes before the configured one, as for a send
+  local_login()
+  mc_auth("other@example.com")
+  expect_error(mc_auth_check(cache = cache), "for other@example.com.*GMAILR_EMAIL")
 })
 
 test_that("mc_auth_check finds a login whatever the case the account is written in", {

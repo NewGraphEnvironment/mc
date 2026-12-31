@@ -4,12 +4,13 @@
 \alias{mc_auth_check}
 \title{Check that a cached Gmail token will be found without a browser}
 \usage{
-mc_auth_check(email = default_account(), cache = NULL)
+mc_auth_check(email = wanted_account(), cache = NULL)
 }
 \arguments{
 \item{email}{Email address whose cached token to check. Default uses
-the account a send signs in as: the \code{GMAILR_EMAIL} environment variable,
-then \code{getOption("mc.from")}, then the \code{MC_FROM} environment variable.}
+the account a send signs in as: the one given to \code{\link[=mc_auth]{mc_auth()}} in this
+session, then the \code{GMAILR_EMAIL} environment variable, then
+\code{getOption("mc.from")}, then the \code{MC_FROM} environment variable.}
 
 \item{cache}{Path to gargle's token cache. Default \code{NULL} uses the
 \code{gargle_oauth_cache} option, else gargle's default cache directory.}

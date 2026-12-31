@@ -9,8 +9,9 @@
 #' differs and how to fix it.
 #'
 #' @param email Email address whose cached token to check. Default uses
-#'   the account a send signs in as: the `GMAILR_EMAIL` environment variable,
-#'   then `getOption("mc.from")`, then the `MC_FROM` environment variable.
+#'   the account a send signs in as: the one given to [mc_auth()] in this
+#'   session, then the `GMAILR_EMAIL` environment variable, then
+#'   `getOption("mc.from")`, then the `MC_FROM` environment variable.
 #' @param cache Path to gargle's token cache. Default `NULL` uses the
 #'   `gargle_oauth_cache` option, else gargle's default cache directory.
 #'
@@ -65,7 +66,7 @@
 #'
 #' @importFrom chk chk_string chk_null_or vld_string
 #' @export
-mc_auth_check <- function(email = default_account(), cache = NULL) {
+mc_auth_check <- function(email = wanted_account(), cache = NULL) {
   chk::chk_string(email)
   chk::chk_null_or(cache, vld = chk::vld_string)
 
@@ -103,7 +104,8 @@ mc_auth_check <- function(email = default_account(), cache = NULL) {
   if (length(files) == 0) {
     stop(
       "No cached gmailr token for ", email, " in ", dir, ". Run mc_auth(\"",
-      email, "\") from an interactive session.",
+      email, "\") from an interactive session. If that is only an address you ",
+      "send from, set GMAILR_EMAIL to the account itself.",
       call. = FALSE
     )
   }

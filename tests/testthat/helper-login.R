@@ -29,6 +29,7 @@ local_login <- function(account = "me@example.com", held = fake_login(account),
       list(auth_token = state$login)
     },
     gm_deauth = function() state$login <- NULL,
+    gm_oauth_client = function() "a made-up client",
     .package = "gmailr", .env = env
   )
   state

@@ -94,8 +94,23 @@ test_that("an account other than the one asked for stops, and nothing stays held
   expect_length(grep("^request", state$calls), 0)
 
   state <- local_login(held = NULL, comes_back = NA_character_)
-  expect_error(mc_auth(), "could not be read")
+  err <- expect_error(mc_auth(), "could not be read")
+  expect_match(conditionMessage(err), "GMAILR_EMAIL")
   expect_null(state$login)
+})
+
+test_that("a sign-in that fails says to run mc_auth(), never gm_auth()", {
+  local_login(held = NULL)
+  client <- "a client"
+  local_mocked_bindings(
+    gm_auth = function(...) stop("Can't get Google credentials.\nYou may need to call gm_auth() directly"),
+    gm_oauth_client = function() client, .package = "gmailr"
+  )
+  err <- expect_error(mc_thread_read("t1"), "as me@example.com: Can't get Google credentials", fixed = TRUE)
+  expect_match(conditionMessage(err), "Run mc_auth(\"me@example.com\") once", fixed = TRUE)
+  expect_no_match(conditionMessage(err), "gm_auth", fixed = TRUE)
+  client <- NULL
+  expect_error(mc_auth(), "No OAuth client has been configured")
 })
 
 test_that("after a switch that failed, a request does not leave as the account before", {

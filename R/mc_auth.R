@@ -63,10 +63,26 @@ login_scopes <- function() {
 #' Sign in as `account`, or stop
 #'
 #' `email` is only a hint to Google's page: the login is for whichever account
-#' was picked there, so the one that came back is compared.
+#' was picked there, so the one that came back is compared. gmailr's own error
+#' says to call `gm_auth()`, which asks for full access, so it is replaced.
 #' @noRd
 sign_in <- function(account) {
-  gmailr::gm_auth(email = cached_spelling(account), scopes = "gmail.modify")
+  tryCatch(
+    gmailr::gm_auth(email = cached_spelling(account), scopes = "gmail.modify"),
+    error = function(e) {
+      stop(
+        "Could not sign in to Gmail as ", account, ": ",
+        if (is.null(gmailr::gm_oauth_client())) {
+          "No OAuth client has been configured. Set GMAILR_OAUTH_CLIENT to the path of the client JSON."
+        } else {
+          strsplit(conditionMessage(e), "\n")[[1]][1]
+        },
+        "\nRun mc_auth(\"", account, "\") once on this machine from an ",
+        "interactive session.",
+        call. = FALSE
+      )
+    }
+  )
   got <- scalar_chr(gmailr::gm_token()$auth_token$email)
   if (!same_account(got, account)) {
     gmailr::gm_deauth()
@@ -74,7 +90,8 @@ sign_in <- function(account) {
       "Asked to sign in as ", account, ", and ",
       if (is.na(got)) "an account that could not be read" else got,
       " signed in. Nothing was done. Run mc_auth(\"", account, "\") and pick ",
-      "that account in the browser.",
+      "that account in the browser. If it is only an address you send from, ",
+      "set GMAILR_EMAIL to the account itself.",
       call. = FALSE
     )
   }
