@@ -1,3 +1,5 @@
+local_login()
+
 test_that("mc_thread_find rejects bad input", {
   expect_error(mc_thread_find(query = 1))
   expect_error(mc_thread_find(query = "x", n = "five"))

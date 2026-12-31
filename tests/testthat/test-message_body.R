@@ -1,3 +1,5 @@
+local_login()
+
 b64 <- function(x) jsonlite::base64url_enc(charToRaw(enc2utf8(x)))
 part <- function(type, text = NULL, parts = NULL, filename = "", id = NULL, disposition = NULL,
                  charset = NULL, bytes = NULL) {

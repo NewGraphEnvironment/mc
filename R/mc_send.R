@@ -9,7 +9,7 @@
 #' external recipients when a draft was intended. There is no `draft` argument
 #' here; sending is named, not configured (#39).
 #'
-#' Authenticates automatically if no active Gmail session is detected.
+#' Signs in by itself, as [mc_auth()] does, when the session has not.
 #'
 #' @param path Path to the markdown draft file. Passed to [mc_md_render()].
 #' @param to Recipient email address (character string or vector).

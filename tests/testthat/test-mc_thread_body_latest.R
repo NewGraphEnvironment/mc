@@ -1,3 +1,5 @@
+local_login()
+
 test_that("mc_thread_body_latest rejects bad input", {
   expect_error(mc_thread_body_latest(123))
   expect_error(mc_thread_body_latest("abc", strip_quotes = "yes"))

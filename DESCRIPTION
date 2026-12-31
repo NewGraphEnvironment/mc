@@ -1,7 +1,7 @@
 Package: mc
 Title: Mail Composer - Email Composition and Delivery
-Version: 0.6.0
-Date: 2026-12-29
+Version: 0.7.0
+Date: 2026-12-30
 Authors@R: c(
     person("Allan", "Irvine", , "al@newgraphenvironment.com", role = c("aut", "cre"),
            comment = c(ORCID = "0000-0002-3495-2128",

@@ -1,3 +1,5 @@
+local_login()
+
 # Drafts and sends into a thread: the draft lands in the thread, and both carry
 # In-Reply-To / References and a "Re: " subject (#55).
 

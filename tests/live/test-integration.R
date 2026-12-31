@@ -9,7 +9,7 @@ skip_if_not(
 
 skip_if_not(
   tryCatch({
-    gmailr::gm_auth(email = "al@newgraphenvironment.com")
+    mc_auth()
     TRUE
   }, error = function(e) FALSE),
   "Gmail auth not available"

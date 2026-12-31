@@ -38,6 +38,7 @@ mc_label_ensure <- function(label_names) {
     stop("`label_names` must not hold an empty name.", call. = FALSE)
   }
 
+  auth_ensure()
   existing <- fetch_user_labels()
   sys <- system_labels()
   is_system <- toupper(label_names) %in% sys

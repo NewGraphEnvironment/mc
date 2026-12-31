@@ -1,3 +1,5 @@
+local_login()
+
 test_that("resolve_scheduler passes through non-auto values", {
   expect_equal(mc:::resolve_scheduler("callr"), "callr")
   expect_equal(mc:::resolve_scheduler("launchd"), "launchd")
@@ -55,7 +57,7 @@ test_that("schedule_at writes args JSON and pipes Rscript invocation to at", {
     from = "from@test.com", html = "<p>x</p>"
   )
 
-  handle <- mc:::schedule_at(target, args)
+  handle <- mc:::schedule_at(target, args, "me@example.com")
 
   # Handle shape
   expect_equal(handle$backend, "at")
@@ -96,7 +98,8 @@ test_that("schedule_at unlinks args JSON and stops on at command failure", {
     mc:::schedule_at(
       as.POSIXct("2026-05-10 14:30:00"),
       list(to = "x@x.com", subject = "x", from = "f@f.com",
-           html = "<p>x</p>")
+           html = "<p>x</p>"),
+      "me@example.com"
     ),
     "at command failed"
   )
@@ -177,7 +180,7 @@ test_that("schedule_launchd writes plist + args JSON and loads via launchctl", {
     from = "from@test.com", html = "<p>x</p>"
   )
 
-  handle <- mc:::schedule_launchd(target, args)
+  handle <- mc:::schedule_launchd(target, args, "me@example.com")
 
   # Handle shape
   expect_equal(handle$backend, "launchd")
@@ -208,7 +211,8 @@ test_that("schedule_launchd stops when launchd did not take the job", {
   )
   withr::local_envvar(HOME = withr::local_tempdir())
   expect_error(
-    mc:::schedule_launchd(Sys.time() + 600, list(to = "x@x.com", subject = "x")),
+    mc:::schedule_launchd(Sys.time() + 600, list(to = "x@x.com", subject = "x"),
+                           "me@example.com"),
     "launchctl load failed: Load failed: 5"
   )
   expect_length(list.files(file.path(Sys.getenv("HOME"), ".mc", "scheduled")), 0)
@@ -260,7 +264,7 @@ test_that("run_scheduled_send round-trips args, logs heartbeats, cleans up", {
   mc:::write_scheduled_args(
     list(to = "rcpt@x.com", subject = "scheduled test",
          from = "from@x.com", html = "<p>body</p>"),
-    Sys.time(), args_path
+    Sys.time(), args_path, "me@example.com"
   )
   withr::defer(unlink(args_path))
 
@@ -305,7 +309,7 @@ test_that("run_scheduled_send logs FAILED on mc_send error", {
   mc:::write_scheduled_args(
     list(to = "x@x.com", subject = "fail test",
          from = "f@x.com", html = "<p>x</p>"),
-    Sys.time(), args_path
+    Sys.time(), args_path, "me@example.com"
   )
   failed <- sub("json$", "failed", args_path)
   withr::defer(unlink(c(args_path, failed)))
@@ -377,7 +381,7 @@ test_that("mc_send pre-renders path-based markdown before scheduling", {
   # send_at dispatch so args carry pre-rendered html.
   schedule_args <- NULL
   local_mocked_bindings(
-    schedule_send = function(target_time, args, scheduler) {
+    schedule_send = function(target_time, args, scheduler, account) {
       schedule_args <<- args
       list(backend = "test", label = "test")
     },
@@ -416,7 +420,7 @@ capture_default_scheduler <- function(sysname, ...) {
     .package = "base"
   )
   local_mocked_bindings(
-    schedule_send = function(target_time, args, scheduler) {
+    schedule_send = function(target_time, args, scheduler, account) {
       resolved <<- resolve_scheduler(scheduler)
       list(backend = resolved)
     },
@@ -469,7 +473,8 @@ test_that("schedule_at says how to fix a missing at before writing anything", {
   withr::local_envvar(HOME = tmp_home)
 
   expect_error(
-    mc:::schedule_at(Sys.time() + 300, list(to = "x@x.com", subject = "x")),
+    mc:::schedule_at(Sys.time() + 300, list(to = "x@x.com", subject = "x"),
+                     "me@example.com"),
     "`at` not found on PATH.*scheduler = \"callr\""
   )
   expect_false(system2_called)
@@ -501,7 +506,7 @@ run_with_target <- function(target_offset_secs, grace = NULL) {
                html = "<p>b</p>")
   path <- tempfile(fileext = ".json")
   # Through the production writer, so its precision is what is tested
-  mc:::write_scheduled_args(args, Sys.time() + target_offset_secs, path)
+  mc:::write_scheduled_args(args, Sys.time() + target_offset_secs, path, "me@example.com")
   if (!is.null(grace)) {
     stored <- jsonlite::read_json(path, simplifyVector = TRUE)
     stored$.grace_secs <- grace
@@ -543,7 +548,7 @@ test_that("schedule_at writes the target time and grace into the args JSON", {
   )
   withr::local_envvar(HOME = withr::local_tempdir())
   target <- Sys.time() + 600
-  handle <- mc:::schedule_at(target, list(to = "x@x.com", subject = "x"))
+  handle <- mc:::schedule_at(target, list(to = "x@x.com", subject = "x"), "me@example.com")
   back <- jsonlite::read_json(handle$args_path, simplifyVector = TRUE)
   # Absolute, not testthat's relative tolerance: 1e-6 of an epoch is ~30 min
   expect_lt(abs(back$.target_time - as.numeric(target)), 0.01)
@@ -561,7 +566,8 @@ test_that("schedule_at warns when atd is not running", {
   )
   withr::local_envvar(HOME = withr::local_tempdir())
   expect_warning(
-    mc:::schedule_at(Sys.time() + 600, list(to = "x@x.com", subject = "x")),
+    mc:::schedule_at(Sys.time() + 600, list(to = "x@x.com", subject = "x"),
+                     "me@example.com"),
     "atd does not appear to be running"
   )
 })
@@ -584,7 +590,7 @@ test_that("at takes the fire time's digits in the process zone, not the target's
     .package = "base"
   )
   withr::local_envvar(HOME = withr::local_tempdir())
-  mc:::schedule_at(target, list(to = "x@x.com", subject = "x"))
+  mc:::schedule_at(target, list(to = "x@x.com", subject = "x"), "me@example.com")
   expect_equal(at_args[2], "202611051800.00")
 })
 
@@ -651,7 +657,7 @@ test_that("every scheduled-send field survives the JSON round trip mc_send() che
       args <- lapply(fields, `[[`, 1)
       args[field] <- list(value)
       path <- tempfile(fileext = ".json")
-      mc:::write_scheduled_args(args, Sys.time() + 60, path)
+      mc:::write_scheduled_args(args, Sys.time() + 60, path, "me@example.com")
       back <- mc:::read_scheduled_args(path)
       unlink(path)
       back$.target_time <- NULL
@@ -684,7 +690,7 @@ local_scheduled <- function(args = list(), offset = 0, send = function(msg, ...)
   args <- utils::modifyList(
     list(to = "bob@x.com", subject = "Site visit", from = "me@x.com", html = "<p>x</p>"), args
   )
-  mc:::write_scheduled_args(args, Sys.time() + offset, path)
+  mc:::write_scheduled_args(args, Sys.time() + offset, path, "me@example.com")
   list(
     id = id, path = path, home = home,
     fire = function() suppressMessages(mc:::run_scheduled_send(path)),
@@ -773,11 +779,11 @@ test_that("a job that cannot be made leaves no file behind", {
   local_mocked_bindings(launchd_plist = function(...) stop("no clock"), .package = "mc")
   scheduled <- file.path(Sys.getenv("HOME"), ".mc", "scheduled")
   args <- list(to = "bob@x.com", subject = "s")
-  expect_error(mc:::schedule_at(Sys.time() + 300, args), "no such command")
+  expect_error(mc:::schedule_at(Sys.time() + 300, args, "me@example.com"), "no such command")
   expect_length(list.files(scheduled), 0)
 
   local_mocked_bindings(launchd_plist = function(...) "<plist/>", .package = "mc")
-  expect_error(mc:::schedule_launchd(Sys.time() + 300, args), "no such command")
+  expect_error(mc:::schedule_launchd(Sys.time() + 300, args, "me@example.com"), "no such command")
   expect_length(list.files(scheduled), 0)
   expect_length(list.files(file.path(Sys.getenv("HOME"), "Library", "LaunchAgents")), 0)
 })
@@ -843,7 +849,8 @@ test_that("schedule_at looks for Rscript before it writes the file", {
     .package = "base"
   )
   withr::local_envvar(HOME = withr::local_tempdir())
-  expect_error(mc:::schedule_at(Sys.time() + 600, list(to = "x@x.com", subject = "x")),
+  expect_error(mc:::schedule_at(Sys.time() + 600, list(to = "x@x.com", subject = "x"),
+                     "me@example.com"),
                "Rscript not found")
   expect_length(list.files(Sys.getenv("HOME"), "json$", recursive = TRUE, all.files = TRUE), 0)
 })

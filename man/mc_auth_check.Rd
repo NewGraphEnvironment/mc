@@ -4,40 +4,42 @@
 \alias{mc_auth_check}
 \title{Check that a cached Gmail token will be found without a browser}
 \usage{
-mc_auth_check(email = default_from(), cache = NULL)
+mc_auth_check(email = wanted_account(), cache = NULL)
 }
 \arguments{
 \item{email}{Email address whose cached token to check. Default uses
+the account a send signs in as: the one given to \code{\link[=mc_auth]{mc_auth()}} in this
+session, then the \code{GMAILR_EMAIL} environment variable, then
 \code{getOption("mc.from")}, then the \code{MC_FROM} environment variable.}
 
 \item{cache}{Path to gargle's token cache. Default \code{NULL} uses the
 \code{gargle_oauth_cache} option, else gargle's default cache directory.}
 }
 \value{
-\code{TRUE}, invisibly, when a cached token for \code{email} matches the
-session's OAuth client. Errors otherwise.
+\code{TRUE}, invisibly, when a cached token for \code{email} has both the
+scopes mc asks for and the name of the session's OAuth client. Errors
+otherwise.
 }
 \description{
 Run before anything that sends without a person at the keyboard (\code{Rscript},
-cron, CI). gargle finds a cached token partly by the name of the OAuth
-client it was minted under, and it computes that name afresh in every
-session. When the stored and computed names differ, non-interactive auth
+cron, CI). gargle finds a cached token by its account, by the scopes it was
+granted, and by the name of the OAuth client it was minted under, which it
+computes afresh in every session. When one differs, non-interactive auth
 fails with gargle's generic "Can't get Google credentials", even though the
-token is still valid. \code{mc_auth_check()} compares the two names and, when they
-differ, says which they are and how to fix it.
+token is still valid. \code{mc_auth_check()} compares them and says which one
+differs and how to fix it.
 }
 \details{
-The check is necessary, not sufficient. gargle's cache key also covers the
-scopes a token was granted, so a token whose client name matches but which
-was minted with narrower scopes than gmailr requests is still not found.
-Tokens for the same email minted by other Google packages, under other OAuth
-clients, are ignored.
+The check is necessary, not sufficient. It reads what is on disk and does not
+ask Google, so it does not see that a login was withdrawn. gargle's cache key
+also covers the client's secret and redirect addresses, which the check does
+not compare: after replacing the client's JSON, run \code{\link[=mc_auth]{mc_auth()}} again.
+Tokens for the same email minted by other Google
+packages, under other OAuth clients, are ignored.
 
-The check is for the account named by \code{email}. A scheduled send that fires
-later authenticates through gmailr's own default, the \code{GMAILR_EMAIL}
-environment variable or the \code{gargle_oauth_email} option, and with neither
-set gargle takes the first matching cached token. Set \code{GMAILR_EMAIL} to the
-same address for unattended sends, so the token checked is the one used.
+The check is for the account named by \code{email}. A scheduled send signs in as
+the account in use when it was scheduled: the one given to \code{\link[=mc_auth]{mc_auth()}} in
+that session, else the same default as here.
 
 The check reads the context of the R process it runs in: its OAuth client,
 its cache option and the rlang it has loaded. Run it the way the send will
@@ -54,7 +56,7 @@ OAuth client \verb{<project_id>_<hash>}, where the hash comes from
 \code{rlang::hash()}, and that function's output changed in rlang 1.3.0. A token
 minted under the older rlang carries the old name, so a session running the
 newer rlang does not find it. An interactive session hides this, because it
-offers the cached tokens rather than matching them strictly.
+opens the browser and signs in anew.
 
 To fix it:
 \enumerate{

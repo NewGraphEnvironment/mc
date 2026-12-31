@@ -1,3 +1,5 @@
+local_login()
+
 test_that("mc_send errors without path or html", {
   # No sender configured, as on a CI runner: the argument error must still be
   # the one reported, not the sender lookup (#47).
@@ -283,7 +285,7 @@ test_that("a failed scheduled send names the missing file in its notification", 
   mc:::write_scheduled_args(
     list(to = "bob@example.com", subject = "Planting plan",
          from = "alice@example.com", html = "<p>x</p>", attachments = missing),
-    Sys.time(), path
+    Sys.time(), path, "me@example.com"
   )
   expect_error(mc:::run_scheduled_send(path), "not found")
   args <- given()
@@ -594,7 +596,7 @@ test_that("mc_send writes SCHEDULED log entry at submission time", {
 test_that("the scheduled time is shown in the process zone, whatever send_at carries", {
   log_detail <- NULL
   local_mocked_bindings(
-    schedule_send = function(target_time, args, scheduler) list(),
+    schedule_send = function(target_time, args, scheduler, account) list(),
     send_log = function(subject, to, status, detail = "") log_detail <<- detail,
     .package = "mc"
   )
@@ -646,7 +648,7 @@ test_that("a scheduled send carries attachments as absolute paths", {
   # path that resolves at scheduling time must not reach it (#47 round 4).
   captured <- NULL
   local_mocked_bindings(
-    schedule_send = function(target_time, args, scheduler) {
+    schedule_send = function(target_time, args, scheduler, account) {
       captured <<- args
       list()
     },
@@ -669,7 +671,7 @@ test_that("a scheduled attachment keeps the name it was given through a symlink"
   # gmailr names the attachment after the basename (#47 round 5)
   captured <- NULL
   local_mocked_bindings(
-    schedule_send = function(target_time, args, scheduler) {
+    schedule_send = function(target_time, args, scheduler, account) {
       captured <<- args
       list()
     },

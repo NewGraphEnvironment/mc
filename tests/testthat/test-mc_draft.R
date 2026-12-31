@@ -1,3 +1,5 @@
+local_login()
+
 # mc_draft() can only draft. The whole point of the split (#39) is that no
 # argument reaches gm_send_message() from here, so several of these tests mock
 # gm_send_message() to stop() and assert the call still succeeds.

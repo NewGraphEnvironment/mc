@@ -56,6 +56,7 @@ mc_message_find <- function(query, n = 10, after = NULL, before = NULL,
     sent = paste(query, "-in:drafts"),
     draft = paste(query, "in:drafts")
   )
+  auth_ensure()
   results <- gmailr::gm_messages(search = q, num_results = n)
   ids <- gmailr::gm_id(results)
   rows <- lapply(ids, function(id) {

@@ -27,10 +27,11 @@ Mail Composer — compose, draft, and send emails from markdown via the Gmail AP
 - Input validation uses `chk` package on all exported functions
 - HTML conversion via `commonmark`
 - Gmail API interaction via `gmailr`
-- **Default sender:** `default_from()` in `mc_auth.R` checks `getOption("mc.from")` → `MC_FROM` env → fallback
+- **Default sender:** `default_from()` in `mc_auth.R` checks `getOption("mc.from")` → `MC_FROM` env → error. It sets the From line and where a copy to self goes
+- **Signing in:** `auth_ensure()` in `mc_auth.R` runs before the first request of every function that reaches Gmail, after its argument checks. It asks for `gmail.modify` as the account given to `mc_auth()`, else `default_account()` (`GMAILR_EMAIL`, else the default sender), and uses a held login only when its scopes and account are those. Without it gmailr signs in by itself with full access. `test-sign_in.R` walks the code and fails on a new function that reaches Gmail and is not tested there. Call `mc_auth()` before calling gmailr directly
 - **Header stripping:** `strip_md_header()` in `mc_md_render.R` shared by `mc_md_render()` and `mc_compose()` — must stay in lockstep
 - **Scheduled send:** `send_at` param on `mc_send()`. `scheduler = NULL` (default) resolves via `default_scheduler()` in `mc_schedule.R` to `"auto"` (OS-native `launchd` / `at`) on macOS and Linux, `"callr"` (`callr::r_bg()` + `caffeinate`) elsewhere; an explicit `"auto"` still errors off those platforms
-- **Scheduled-send context:** a launchd or `at` job is another process, started later, in its own context (launchd: cwd `/`, system zone, `~/.Renviron` only, user library). Anything carried to it goes through `write_scheduled_args()` and comes back through `read_scheduled_args()` (the one JSON writer and reader: absolute paths, empty vectors as NULL, a named vector such as `inline_images` written as an object so its names survive, `.target_time`/`.grace_secs` stripped by `run_scheduled_send()`), and launchd's digits come from `system_wall_clock()`. See `planning/archive/2026-11-issue-47-run-mc-unattended/`
+- **Scheduled-send context:** a launchd or `at` job is another process, started later, in its own context (launchd: cwd `/`, system zone, `~/.Renviron` only, user library). Anything carried to it goes through `write_scheduled_args()` and comes back through `read_scheduled_args()` (the one JSON writer and reader: absolute paths, empty vectors as NULL, a named vector such as `inline_images` written as an object so its names survive, `.target_time`/`.grace_secs`/`.account` stripped by `run_scheduled_send()`), and launchd's digits come from `system_wall_clock()`. See `planning/archive/2026-11-issue-47-run-mc-unattended/`
 - **Reading the HTML body:** anything that finds tags, attributes or `cid:` references goes through `rewrite_start_tags()` / `tag_attrs()` in `mc_md_render.R` (one attribute grammar, comments and raw text skipped, every tag consumed whole) and `cid_walk()` in `mc_deliver.R`. A local regex over the HTML drifts from an HTML reader: four review rounds on #43 each found one. See `planning/archive/2026-11-issue-43-email-body-inline-images/`
 - **Frontmatter:** read keys with `meta[["key"]]`, never `meta$key` (`$` partial-matches, so `cc_old:` would answer for `cc`). `frontmatter_set()` in `mc_md_render.R` is the one writer: it changes one line and reads the file back before replacing it
 - **Drafts by id:** `write_draft()` / `gmail_draft_request()` in `mc_deliver.R` create, place in a thread, or replace by `draft_id`; mc never deletes a draft. See `planning/archive/2026-11-issue-51-drafts-and-search/`
@@ -48,8 +49,8 @@ Mail Composer — compose, draft, and send emails from markdown via the Gmail AP
 
 ### Testing
 
-- Unit tests use `local_mocked_bindings()` on gmailr functions
-- `tests/testthat/setup.R` gives the unit tests a home folder of their own and stops every Gmail sign-in and request, for a run of the suite or of one file. A single test run by hand after `load_all()` does not read it: that test has your real `~/.mc` and login
+- Unit tests use `local_mocked_bindings()` on gmailr functions. One that replaces a request calls `local_login()` (`helper-login.R`) first, for a made-up account and sign-in
+- `tests/testthat/setup.R` gives the unit tests a home folder of their own and stops every Gmail sign-in and request, and clears the configured account, for a run of the suite or of one file. A single test run by hand after `load_all()` does not read it: that test has your real `~/.mc` and login
 - Integration tests are in `tests/live/`, out of the setup file's reach, and require `MC_RUN_INTEGRATION=true` (opt-in, skipped by default)
 - Run with: `MC_RUN_INTEGRATION=true Rscript -e 'testthat::test_dir("tests/live", package = "mc", load_package = "source")'`
 - Integration tests auto-trash all test emails via Gmail API after run (3 safeguards: `newer_than:1h`, subject verification, timestamp-to-second tag)

@@ -1,3 +1,5 @@
+local_login()
+
 png_file <- function() {
   f <- tempfile(fileext = ".png")
   # smallest valid PNG: 1x1 transparent pixel
@@ -103,7 +105,7 @@ test_that("a scheduled send carries inline images by name, as absolute paths", {
   for (sched in c("launchd", "callr")) {
     captured <- NULL
     local_mocked_bindings(
-      schedule_send = function(target_time, args, scheduler) {
+      schedule_send = function(target_time, args, scheduler, account) {
         captured <<- args
         list()
       },
@@ -146,7 +148,7 @@ test_that("inline images reach the fired send by name through the args JSON", {
     mc:::write_scheduled_args(
       list(to = "r@x.com", subject = "s", from = "f@x.com",
            html = "<p>b</p>", inline_images = imgs),
-      Sys.time(), path
+      Sys.time(), path, "me@example.com"
     )
     mc:::run_scheduled_send(path)
     unlink(path)
