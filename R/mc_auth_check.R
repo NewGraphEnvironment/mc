@@ -20,8 +20,11 @@
 #'   otherwise.
 #'
 #' @details
-#' The check reads what is on disk and does not ask Google, so it does not see
-#' that a login was withdrawn. Tokens for the same email minted by other Google
+#' The check is necessary, not sufficient. It reads what is on disk and does not
+#' ask Google, so it does not see that a login was withdrawn. gargle's cache key
+#' also covers the client's secret and redirect addresses, which the check does
+#' not compare: after replacing the client's JSON, run [mc_auth()] again.
+#' Tokens for the same email minted by other Google
 #' packages, under other OAuth clients, are ignored.
 #'
 #' The check is for the account named by `email`. A scheduled send signs in as
@@ -42,7 +45,7 @@
 #' `rlang::hash()`, and that function's output changed in rlang 1.3.0. A token
 #' minted under the older rlang carries the old name, so a session running the
 #' newer rlang does not find it. An interactive session hides this, because it
-#' offers the cached tokens rather than matching them strictly.
+#' opens the browser and signs in anew.
 #'
 #' To fix it:
 #'
@@ -105,7 +108,7 @@ mc_auth_check <- function(email = wanted_account(), cache = NULL) {
     stop(
       "No cached gmailr token for ", email, " in ", dir, ". Run mc_auth(\"",
       email, "\") from an interactive session. If that is only an address you ",
-      "send from, set GMAILR_EMAIL to the account itself.",
+      "send from, set GMAILR_EMAIL to the account itself, then run mc_auth().",
       call. = FALSE
     )
   }

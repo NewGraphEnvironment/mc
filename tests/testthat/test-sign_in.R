@@ -166,6 +166,34 @@ test_that("a later change of the configured account is followed, unless one was 
                paste("sign in", c("a@example.com", "b@example.com", "c@example.com"), "gmail.modify"))
 })
 
+test_that("mc_auth() with no account chooses none, whether or not it works", {
+  state <- local_login("a@example.com", held = NULL)
+  local_requests(state)
+  mc_auth()
+  withr::local_options(mc.from = "b@example.com")
+  mc_thread_read("t1")
+  mc_auth("c@example.com")
+  mc_auth()
+  expect_equal(state$login$email, "b@example.com")
+
+  # What the message says to do after a sign-in that failed works
+  state <- local_login("alias@example.com", held = NULL, comes_back = "box@example.com")
+  local_requests(state)
+  expect_error(mc_auth(), "set GMAILR_EMAIL to the account itself, then run mc_auth()", fixed = TRUE)
+  withr::local_envvar(GMAILR_EMAIL = "box@example.com")
+  mc_auth()
+  mc_thread_read("t1")
+  expect_equal(state$calls[length(state$calls)], "request thread")
+})
+
+test_that("an empty account is refused, and the one chosen before is kept", {
+  state <- local_login(held = NULL)
+  mc_auth("a@example.com")
+  expect_error(mc_auth(""), "must not be empty")
+  expect_error(mc_auth(" "), "must not be empty")
+  expect_equal(mc:::wanted_account(), "a@example.com")
+})
+
 test_that("an account is asked for as its cached login spells it", {
   state <- local_login("Me@Example.com", held = NULL)
   local_requests(state)

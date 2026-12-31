@@ -8,7 +8,8 @@
 #'
 #' `mc_auth()` always signs in, so it also switches account within a session,
 #' and is what to run when a login can no longer be renewed. The functions that
-#' reach Gmail then stay with the account you chose, for the session.
+#' reach Gmail then stay with the account you passed, for the session.
+#' `mc_auth()` with no account goes back to the configured one.
 #'
 #' Call it before calling gmailr directly in the same session. gmailr signs in
 #' by itself otherwise, and asks for full access to the mailbox.
@@ -38,9 +39,11 @@
 #' @export
 mc_auth <- function(email = default_account()) {
   chk::chk_string(email)
-  # Kept before signing in: if that fails, the next request asks for this
-  # account again, and does not leave as the one held before.
-  auth$account <- email
+  if (!nzchar(trimws(email))) stop("`email` must not be empty.", call. = FALSE)
+  # Only an account that was passed is chosen; without one the configured
+  # account is followed. Kept before signing in: if that fails, the next
+  # request asks for this account again, and does not leave as the one before.
+  auth$account <- if (!missing(email)) email
   sign_in(email)
   invisible(NULL)
 }
@@ -91,7 +94,7 @@ sign_in <- function(account) {
       if (is.na(got)) "an account that could not be read" else got,
       " signed in. Nothing was done. Run mc_auth(\"", account, "\") and pick ",
       "that account in the browser. If it is only an address you send from, ",
-      "set GMAILR_EMAIL to the account itself.",
+      "set GMAILR_EMAIL to the account itself, then run mc_auth().",
       call. = FALSE
     )
   }

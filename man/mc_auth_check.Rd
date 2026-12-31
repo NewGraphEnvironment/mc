@@ -30,8 +30,11 @@ token is still valid. \code{mc_auth_check()} compares them and says which one
 differs and how to fix it.
 }
 \details{
-The check reads what is on disk and does not ask Google, so it does not see
-that a login was withdrawn. Tokens for the same email minted by other Google
+The check is necessary, not sufficient. It reads what is on disk and does not
+ask Google, so it does not see that a login was withdrawn. gargle's cache key
+also covers the client's secret and redirect addresses, which the check does
+not compare: after replacing the client's JSON, run \code{\link[=mc_auth]{mc_auth()}} again.
+Tokens for the same email minted by other Google
 packages, under other OAuth clients, are ignored.
 
 The check is for the account named by \code{email}. A scheduled send signs in as
@@ -53,7 +56,7 @@ OAuth client \verb{<project_id>_<hash>}, where the hash comes from
 \code{rlang::hash()}, and that function's output changed in rlang 1.3.0. A token
 minted under the older rlang carries the old name, so a session running the
 newer rlang does not find it. An interactive session hides this, because it
-offers the cached tokens rather than matching them strictly.
+opens the browser and signs in anew.
 
 To fix it:
 \enumerate{
