@@ -1,3 +1,5 @@
+local_login()
+
 test_that("mc_label_ensure rejects non-character", {
   expect_error(mc_label_ensure(42), "label_names")
   expect_error(mc_label_ensure(NULL), "label_names")

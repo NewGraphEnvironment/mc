@@ -32,6 +32,13 @@ Then authenticate once per machine:
 mc_auth()
 ```
 
+mc asks for the `gmail.modify` scope: it can read, draft, send and label mail
+and move it to the bin, but not delete it for good. Set `GMAILR_EMAIL` in
+`~/.Renviron` to sign in as another account than the sender.
+
+If you call gmailr directly in the same session, call `mc_auth()` first. gmailr
+signs in by itself otherwise, and asks for the whole mailbox.
+
 ## Usage
 
 Write your email body in markdown. Everything above the `---` separator is
@@ -255,7 +262,8 @@ files as a scheduled send's job:
 cd ~ && Rscript -e 'mc::mc_auth_check()'
 ```
 
-If it reports a mismatch, start a fresh R session (one opened before the
+If it reports other permissions, run `mc_auth()` once on that machine. If it
+reports a mismatch, start a fresh R session (one opened before the
 upgrade writes the token under the old name again), move the token file it
 names out of the cache, and run `mc_auth()`. Keep `GMAILR_OAUTH_CLIENT`,
 `GMAILR_EMAIL` and `MC_FROM` in `~/.Renviron`, where a scheduled send's job can

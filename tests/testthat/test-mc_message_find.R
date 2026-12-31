@@ -1,3 +1,5 @@
+local_login()
+
 test_that("mc_message_find rejects bad input", {
   expect_error(mc_message_find(query = 1))
   expect_error(mc_message_find(query = "x", n = "ten"))

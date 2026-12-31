@@ -8,18 +8,20 @@
 #'   Excludes `send_at` (which is always `NULL` for the recursive call) and
 #'   `path` (HTML body is pre-rendered into `args$html`).
 #' @param scheduler One of `"callr"`, `"auto"`, `"launchd"`, `"at"`.
+#' @param account The account to sign in as at fire time. Not one of `args`,
+#'   which go to [mc_send()] as they are.
 #'
 #' @return A backend-specific handle. For `"callr"`, a callr process handle
 #'   with `$is_alive()` and `$kill()` methods. For `"launchd"` / `"at"`, a
 #'   list with `$backend`, `$label`, `$plist` (launchd), and `$args_path`.
 #'
 #' @noRd
-schedule_send <- function(target_time, args, scheduler = "callr") {
+schedule_send <- function(target_time, args, scheduler = "callr", account) {
   scheduler <- resolve_scheduler(scheduler)
   switch(scheduler,
-    callr = schedule_callr(target_time, args),
-    launchd = schedule_launchd(target_time, args),
-    at = schedule_at(target_time, args),
+    callr = schedule_callr(target_time, args, account),
+    launchd = schedule_launchd(target_time, args, account),
+    at = schedule_at(target_time, args, account),
     stop("Unknown scheduler: ", scheduler, call. = FALSE)
   )
 }
@@ -68,7 +70,7 @@ default_scheduler <- function() {
 #' parent context exits — `STARTED` log entry never lands, send drops silently.
 #'
 #' @noRd
-schedule_callr <- function(target_time, args) {
+schedule_callr <- function(target_time, args, account) {
   if (!requireNamespace("callr", quietly = TRUE)) {
     stop(
       "The callr package is required for scheduler = 'callr'. ",
@@ -77,12 +79,12 @@ schedule_callr <- function(target_time, args) {
     )
   }
   proc <- callr::r_bg(
-    function(target_time, grace_secs, args) {
-      out <- mc:::fire_scheduled(args, target_time, grace_secs)
+    function(target_time, grace_secs, args, account) {
+      out <- mc:::fire_scheduled(args, target_time, grace_secs, account)
       if (out$status != "SENT") stop(out$detail, call. = FALSE)
     },
     args = list(target_time = target_time, grace_secs = send_grace_secs(),
-                args = args),
+                args = args, account = account),
     package = "mc"
   )
   caffeinate_send(proc)
@@ -99,7 +101,7 @@ schedule_callr <- function(target_time, args) {
 #' and the args JSON once the mail has gone.
 #'
 #' @noRd
-schedule_launchd <- function(target_time, args) {
+schedule_launchd <- function(target_time, args, account) {
   uuid <- generate_send_uuid()
   scheduled_dir <- file.path(mc_home(), "scheduled")
   if (!dir.exists(scheduled_dir)) dir.create(scheduled_dir, recursive = TRUE)
@@ -122,7 +124,7 @@ schedule_launchd <- function(target_time, args) {
                              args_path, scheduled_dir)
   taken <- FALSE
   on.exit(if (!taken) unlink(c(plist_path, args_path)))
-  write_scheduled_args(args, target_time, args_path)
+  write_scheduled_args(args, target_time, args_path, account)
   writeLines(plist_xml, plist_path)
 
   res <- system2(
@@ -229,7 +231,7 @@ launchd_plist <- function(label, target_time, rscript_path, args_json_path,
 #' watching for. Verify with `systemctl is-active atd` or equivalent.
 #'
 #' @noRd
-schedule_at <- function(target_time, args) {
+schedule_at <- function(target_time, args, account) {
   # Linux defaults to this backend (#8), and `at` is not installed on every
   # image; without this check system2() fails with an empty message.
   if (Sys.which("at") == "") {
@@ -254,7 +256,7 @@ schedule_at <- function(target_time, args) {
   }
   taken <- FALSE
   on.exit(if (!taken) unlink(args_path))
-  write_scheduled_args(args, target_time, args_path)
+  write_scheduled_args(args, target_time, args_path, account)
 
   # at -t accepts: [[CC]YY]MMDDhhmm[.ss]
   # at reads this as machine-local time (see launchd_plist()).
@@ -350,8 +352,11 @@ run_scheduled_send <- function(args_json_path) {
   if (!is.numeric(target) || length(target) != 1 || is.na(target)) {
     fail(paste("Nothing was sent: no target time in", args_json_path))
   }
+  # A file written before mc 0.7.0 names no account
+  account <- args$.account
   args$.target_time <- NULL
   args$.grace_secs <- NULL
+  args$.account <- NULL
 
   sending <- scheduled_file(args_json_path, "sending")
   claim <- function() {
@@ -361,7 +366,8 @@ run_scheduled_send <- function(args_json_path) {
     }
     FALSE
   }
-  out <- fire_scheduled(args, as.POSIXct(target, origin = "1970-01-01"), grace, claim)
+  out <- fire_scheduled(args, as.POSIXct(target, origin = "1970-01-01"), grace,
+                        account, claim)
   if (out$status == "CANCELLED") return(invisible(NULL))
   if (out$status == "SENT") unlink(sending) else move_scheduled(sending, tolower(out$status))
   cleanup_scheduled_send(args_json_path)
@@ -393,12 +399,13 @@ move_scheduled <- function(path, state) {
 #' @param args Named list of [mc_send()] arguments.
 #' @param target POSIXct target time.
 #' @param grace Seconds past `target` after which the send is skipped.
+#' @param account The account to sign in as, or `NULL` for the default one.
 #' @param claim Called once the wait is over. `FALSE` says the send was
 #'   cancelled, and nothing more happens.
 #' @return List: `status`, one of `"SENT"`, `"SKIPPED"`, `"FAILED"`,
 #'   `"CANCELLED"`, and `detail`.
 #' @noRd
-fire_scheduled <- function(args, target, grace, claim = function() TRUE) {
+fire_scheduled <- function(args, target, grace, account, claim = function() TRUE) {
   to <- scheduled_recipients(args)
   done <- function(status, detail = "", body = detail) {
     report_scheduled(status, args$subject, to, detail, body)
@@ -430,6 +437,7 @@ fire_scheduled <- function(args, target, grace, claim = function() TRUE) {
   warned <- character()
   failure <- tryCatch(
     {
+      mc_auth(account %||% default_account())
       withCallingHandlers(
         do.call(mc_send, c(args, list(send_at = NULL))),
         warning = function(w) {
@@ -564,13 +572,13 @@ system_wall_clock <- function(target_time) {
 send_grace_secs <- function() 300
 
 
-#' Write scheduled-send args to JSON, with the target time and grace period
+#' Write scheduled-send args to JSON, with when, how late and as whom to send
 #'
-#' `.target_time` (epoch seconds) and `.grace_secs` are read back and removed
-#' by `run_scheduled_send()` before it calls [mc_send()], which does not take
+#' `.target_time` (epoch seconds), `.grace_secs` and `.account` are read back
+#' and removed by `run_scheduled_send()` before it calls [mc_send()], which does not take
 #' them. The one writer for both OS-native backends.
 #' @noRd
-write_scheduled_args <- function(args, target_time, path) {
+write_scheduled_args <- function(args, target_time, path, account) {
   # JSON writes a zero-length vector as [], which reads back as list() and
   # fails mc_send()'s checks; NULL means the same here and round-trips.
   args <- lapply(args, function(v) if (length(v) == 0) NULL else v)
@@ -580,7 +588,8 @@ write_scheduled_args <- function(args, target_time, path) {
     args$inline_images <- as.list(args$inline_images)
   }
   args <- c(args, list(.target_time = as.numeric(target_time),
-                       .grace_secs = send_grace_secs()))
+                       .grace_secs = send_grace_secs(),
+                       .account = account))
   jsonlite::write_json(args, path, auto_unbox = TRUE, null = "null")
 }
 

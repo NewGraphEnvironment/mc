@@ -178,7 +178,11 @@ mc_deliver <- function(path = NULL,
       inline_images = inline_images, labels = labels,
       labels_create = labels_create, html = html
     )
-    handle <- schedule_send(send_time, schedule_args, scheduler = scheduler)
+    # The job is another process and sees no options() set here, so the account
+    # goes with it. With none to name, stop now and not when it fires.
+    account <- wanted_account()
+    handle <- schedule_send(send_time, schedule_args, scheduler = scheduler,
+                            account = account)
     # Once the backend has taken it, so neither says so of a send it refused
     recipients <- scheduled_recipients(schedule_args)
     message(
@@ -193,6 +197,8 @@ mc_deliver <- function(path = NULL,
     )
     return(invisible(handle))
   }
+
+  auth_ensure()
 
   # Test mode: redirect to self, strip threading
   if (to_self) {

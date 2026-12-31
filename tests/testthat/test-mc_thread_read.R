@@ -1,3 +1,5 @@
+local_login()
+
 test_that("mc_thread_read rejects bad types", {
   expect_error(mc_thread_read(thread_id = 123))
   expect_error(mc_thread_read(thread_id = NULL))

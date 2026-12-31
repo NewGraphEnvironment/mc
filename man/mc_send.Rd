@@ -112,7 +112,7 @@ reversible act from an irreversible one — and did, once, deliver a message to
 external recipients when a draft was intended. There is no \code{draft} argument
 here; sending is named, not configured (#39).
 
-Authenticates automatically if no active Gmail session is detected.
+Signs in by itself, as \code{\link[=mc_auth]{mc_auth()}} does, when the session has not.
 }
 \examples{
 \dontrun{

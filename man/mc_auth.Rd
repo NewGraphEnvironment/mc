@@ -4,19 +4,33 @@
 \alias{mc_auth}
 \title{Authenticate with Gmail}
 \usage{
-mc_auth(email = default_from())
+mc_auth(email = default_account())
 }
 \arguments{
-\item{email}{Email address to authenticate as.
-Default uses \code{getOption("mc.from")}, then the \code{MC_FROM} environment
-variable. Errors if neither is set.}
+\item{email}{Email address to authenticate as. Default uses the
+\code{GMAILR_EMAIL} environment variable, then \code{getOption("mc.from")}, then the
+\code{MC_FROM} environment variable. Errors if none is set. \code{GMAILR_EMAIL}
+chooses the account only: the From line of a message is \code{mc.from}, then
+\code{MC_FROM}.}
 }
 \value{
-Invisible \code{NULL}. Called for side effect of authenticating.
+Invisible \code{NULL}. Called for side effect of authenticating. Errors,
+with no login held, when the account that signed in is not \code{email}.
 }
 \description{
-Wrapper around \code{\link[gmailr:gm_auth]{gmailr::gm_auth()}} with the default New Graph
-email address. Call once per session before \code{\link[=mc_send]{mc_send()}}.
+Signs in to Gmail as \code{email}, asking for the \code{gmail.modify} scope: read,
+draft, send and label mail, and move it to the bin, but not delete a message
+or a conversation for good. Run it once per machine, and complete the
+browser flow. After that every mc function signs in by itself, with the
+login gargle has cached.
+}
+\details{
+\code{mc_auth()} always signs in, so it also switches account within a session,
+and is what to run when a login can no longer be renewed. The functions that
+reach Gmail then stay with the account you chose.
+
+Call it before calling gmailr directly in the same session. gmailr signs in
+by itself otherwise, and asks for full access to the mailbox.
 }
 \examples{
 \dontrun{
@@ -26,4 +40,8 @@ mc_auth()
 options(mc.from = "you@example.com")
 }
 
+}
+\seealso{
+\code{\link[=mc_auth_check]{mc_auth_check()}} to check that an unattended send will find its
+login.
 }

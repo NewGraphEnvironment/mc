@@ -1,10 +1,12 @@
+local_login()
+
 put <- function(id, offset = 600, ..., state = "json") {
   dir <- file.path(Sys.getenv("HOME"), ".mc", "scheduled")
   dir.create(dir, recursive = TRUE, showWarnings = FALSE)
   path <- file.path(dir, paste0(id, ".", state))
   args <- utils::modifyList(list(to = "bob@x.com", subject = "Site visit", from = "me@x.com",
                                  html = "<p>x</p>"), list(...))
-  mc:::write_scheduled_args(args, Sys.time() + offset, path)
+  mc:::write_scheduled_args(args, Sys.time() + offset, path, "me@example.com")
   path
 }
 
@@ -83,7 +85,8 @@ test_that("mc_unschedule() removes an at job by its number", {
     system2 = function(...) "job 42 at Sat May 10 14:30:00 2026",
     .package = "base"
   )
-  mc:::schedule_at(Sys.time() + 600, list(to = "bob@x.com", subject = "Site visit"))
+  mc:::schedule_at(Sys.time() + 600, list(to = "bob@x.com", subject = "Site visit"),
+                   "me@example.com")
   id <- mc_scheduled()$id
   calls <- local_jobs("Linux")
   suppressMessages(mc_unschedule(id))

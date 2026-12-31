@@ -1,3 +1,5 @@
+local_login()
+
 write_md <- function(lines) {
   p <- tempfile(fileext = ".md")
   writeLines(lines, p)

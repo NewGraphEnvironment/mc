@@ -43,6 +43,7 @@ mc_thread_find <- function(query, n = 5, after = NULL, before = NULL) {
   chk::chk_string(query)
   chk::chk_whole_number(n)
   query <- add_date_filters(query, after, before)
+  auth_ensure()
   results <- gmailr::gm_messages(search = query, num_results = n)
   ids <- gmailr::gm_id(results)
 
@@ -131,6 +132,7 @@ mc_thread_read <- function(thread_id, drafts = FALSE) {
   chk::chk_string(thread_id)
   chk::chk_flag(drafts)
 
+  auth_ensure()
   thread <- gmailr::gm_thread(id = thread_id)
   msgs <- thread$messages %||% list()
 

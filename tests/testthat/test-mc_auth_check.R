@@ -12,14 +12,13 @@ local_token_cache <- function(tokens, env = parent.frame()) {
   dir
 }
 
-fake_token <- function(name, id = "gm-id", field = c("client", "app")) {
+fake_token <- function(name, id = "gm-id", field = c("client", "app"),
+                       scopes = "gmail.modify") {
   field <- match.arg(field)
-  if (field == "client") {
-    list(client = list(name = name, id = id),
-         app = list(appname = name, key = id))
-  } else {
-    list(app = list(appname = name, key = id))
-  }
+  tok <- list(params = fake_login("al@example.com", scopes)$params,
+              app = list(appname = name, key = id))
+  if (field == "client") tok$client <- list(name = name, id = id)
+  tok
 }
 
 test_that("mc_auth_check passes when a cached token matches the session's client", {
@@ -149,4 +148,31 @@ test_that("auth_client explains a missing OAuth client", {
     .package = "gmailr"
   )
   expect_error(mc:::auth_client(), "No OAuth client configured")
+})
+
+test_that("a token needs the client's name and mc's scopes, both on one file", {
+  local_mocked_bindings(auth_client = function() list(name = "proj_new", id = "gm-id"), .package = "mc")
+  check <- function(...) {
+    tokens <- list(...)
+    names(tokens) <- paste0("aaa", seq_along(tokens), "_al@example.com")
+    suppressMessages(mc_auth_check("al@example.com", cache = local_token_cache(tokens)))
+  }
+  wide <- fake_token("proj_new", scopes = "full")
+  narrow <- fake_token("proj_new")
+  expect_true(check(narrow))
+  expect_true(check(wide, narrow))
+  err <- expect_error(check(wide), "other permissions than mc asks")
+  expect_match(conditionMessage(err), "mc_auth(\"al@example.com\") once", fixed = TRUE)
+  expect_error(check(wide, fake_token("proj_old")), "other permissions than mc asks")
+  unread <- narrow
+  unread$params <- NULL
+  expect_error(check(unread), "other permissions than mc asks")
+})
+
+test_that("mc_auth_check looks at the account a send signs in as", {
+  local_mocked_bindings(auth_client = function() list(name = "proj_new", id = "gm-id"), .package = "mc")
+  withr::local_options(mc.from = "from@example.com")
+  withr::local_envvar(GMAILR_EMAIL = "box@example.com")
+  cache <- local_token_cache(list("aaa1_box@example.com" = fake_token("proj_new")))
+  expect_message(mc_auth_check(cache = cache), "Cached token for box@example.com")
 })

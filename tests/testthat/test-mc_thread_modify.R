@@ -1,3 +1,5 @@
+local_login()
+
 test_that("mc_thread_modify rejects bad input", {
   expect_error(mc_thread_modify(thread_id = 1))
   expect_error(mc_thread_modify(thread_id = "t", add = 123))

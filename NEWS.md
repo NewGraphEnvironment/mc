@@ -1,3 +1,18 @@
+# mc 0.7.0
+
+## Behaviour change
+
+* **mc now requests the `gmail.modify` scope.** Run `mc_auth()` once per machine after upgrading.
+* `GMAILR_EMAIL` names the account to sign in as, ahead of `mc.from` and `MC_FROM`. The From line does not change.
+* A send, a draft or a read with no account configured is an error.
+
+## New
+
+* Every function that reaches Gmail signs in by itself, as the account given to `mc_auth()` in the session or the configured one. `mc_auth()` stops when another account signs in.
+* A scheduled send signs in as the account in use when it was scheduled.
+* `mc_auth_check()` checks the scopes of the cached login too, and looks at the account a send signs in as.
+* An empty `mc.from` falls through to `MC_FROM`.
+
 # mc 0.6.0
 
 ## Behaviour change
