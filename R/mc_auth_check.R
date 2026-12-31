@@ -83,6 +83,7 @@ mc_auth_check <- function(email = default_account(), cache = NULL) {
 
   # gargle names cache files <hash>_<email>, the hash in hex, and matches the
   # whole email: a suffix test would take sales_al@ for al@.
+  email <- cached_spelling(email, dir)
   files <- list.files(dir, pattern = "^[0-9a-f]+_")
   files <- files[sub("^[0-9a-f]+_", "", files) == email]
 

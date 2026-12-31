@@ -18,7 +18,8 @@ local_login <- function(account = "me@example.com", held = fake_login(account),
   testthat::local_mocked_bindings(
     gm_auth = function(email, scopes = "full", ...) {
       state$note(paste("sign in", email, scopes))
-      state$login <- fake_login(comes_back %||% email, scopes)
+      # Google gives the address in its own spelling, whatever was asked for
+      state$login <- fake_login(comes_back %||% tolower(email), scopes)
       invisible()
     },
     gm_has_token = function() !is.null(state$login),

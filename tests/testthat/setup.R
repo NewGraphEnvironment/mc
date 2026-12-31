@@ -3,8 +3,10 @@
 # log or reach a mailbox. The live tests are in tests/live, out of its reach.
 env <- testthat::teardown_env()
 withr::local_envvar(HOME = withr::local_tempdir(.local_envir = env), .local_envir = env)
-# No account either, whatever this machine sets: a test names its own
-withr::local_options(mc.from = NULL, .local_envir = env)
+# No account and no cached login either, whatever this machine has: a test names
+# its own
+withr::local_options(mc.from = NULL, gargle_oauth_cache = withr::local_tempdir(.local_envir = env),
+                     .local_envir = env)
 withr::local_envvar(MC_FROM = NA, GMAILR_EMAIL = NA, .local_envir = env)
 no_login <- function(...) stop("A unit test tried to reach Gmail.", call. = FALSE)
 testthat::local_mocked_bindings(gm_token = no_login, gm_auth = no_login,

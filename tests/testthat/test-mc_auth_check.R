@@ -176,3 +176,9 @@ test_that("mc_auth_check looks at the account a send signs in as", {
   cache <- local_token_cache(list("aaa1_box@example.com" = fake_token("proj_new")))
   expect_message(mc_auth_check(cache = cache), "Cached token for box@example.com")
 })
+
+test_that("mc_auth_check finds a login whatever the case the account is written in", {
+  local_mocked_bindings(auth_client = function() list(name = "proj_new", id = "gm-id"), .package = "mc")
+  cache <- local_token_cache(list("aaa1_al@example.com" = fake_token("proj_new")))
+  expect_message(mc_auth_check("Al@Example.com", cache = cache), "Cached token for al@example.com")
+})

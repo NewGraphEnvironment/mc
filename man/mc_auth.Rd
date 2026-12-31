@@ -27,7 +27,7 @@ login gargle has cached.
 \details{
 \code{mc_auth()} always signs in, so it also switches account within a session,
 and is what to run when a login can no longer be renewed. The functions that
-reach Gmail then stay with the account you chose.
+reach Gmail then stay with the account you chose, for the session.
 
 Call it before calling gmailr directly in the same session. gmailr signs in
 by itself otherwise, and asks for full access to the mailbox.

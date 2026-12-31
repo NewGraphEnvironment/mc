@@ -138,6 +138,44 @@ test_that("an empty mc.from falls to MC_FROM, and with no account nothing is ask
   expect_length(state$calls, 0)
 })
 
+test_that("a later change of the configured account is followed, unless one was chosen", {
+  state <- local_login("a@example.com", held = NULL)
+  local_requests(state)
+  mc_thread_read("t1")
+  withr::local_options(mc.from = "b@example.com")
+  mc_thread_read("t1")
+  mc_auth("c@example.com")
+  withr::local_options(mc.from = "d@example.com")
+  mc_thread_read("t1")
+  expect_equal(grep("^sign in", state$calls, value = TRUE),
+               paste("sign in", c("a@example.com", "b@example.com", "c@example.com"), "gmail.modify"))
+})
+
+test_that("an account is asked for as its cached login spells it", {
+  state <- local_login("Me@Example.com", held = NULL)
+  local_requests(state)
+  cache <- withr::local_tempdir()
+  withr::local_options(gargle_oauth_cache = cache)
+  file.create(file.path(cache, c("aa11_me@example.com", "bb22_some_me@example.com", "notes.txt")))
+  mc_thread_read("t1")
+  mc_thread_read("t1")
+  expect_equal(state$calls, c("sign in me@example.com gmail.modify", "request thread", "request thread"))
+  # An exact match wins, and an account with no login is asked for as given
+  file.create(file.path(cache, "cc33_Me@Example.com"))
+  expect_equal(mc:::cached_spelling("Me@Example.com"), "Me@Example.com")
+  expect_equal(mc:::cached_spelling("New@Example.com"), "New@Example.com")
+  withr::local_options(gargle_oauth_cache = FALSE)
+  expect_equal(mc:::cached_spelling("Me@Example.com"), "Me@Example.com")
+})
+
+test_that("a sender with a name signs in as its address", {
+  state <- local_login("Me Myself <me@example.com>", held = NULL)
+  local_requests(state)
+  mc_thread_read("t1")
+  expect_equal(state$calls[1], "sign in me@example.com gmail.modify")
+  expect_equal(mc:::default_from(), "Me Myself <me@example.com>")
+})
+
 # ---- scheduled sends -------------------------------------------------------
 
 # Schedules a send under `scheduler` with the job system replaced, and returns

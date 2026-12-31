@@ -8,7 +8,7 @@
 #'
 #' `mc_auth()` always signs in, so it also switches account within a session,
 #' and is what to run when a login can no longer be renewed. The functions that
-#' reach Gmail then stay with the account you chose.
+#' reach Gmail then stay with the account you chose, for the session.
 #'
 #' Call it before calling gmailr directly in the same session. gmailr signs in
 #' by itself otherwise, and asks for full access to the mailbox.
@@ -66,7 +66,7 @@ login_scopes <- function() {
 #' was picked there, so the one that came back is compared.
 #' @noRd
 sign_in <- function(account) {
-  gmailr::gm_auth(email = account, scopes = "gmail.modify")
+  gmailr::gm_auth(email = cached_spelling(account), scopes = "gmail.modify")
   got <- scalar_chr(gmailr::gm_token()$auth_token$email)
   if (!same_account(got, account)) {
     gmailr::gm_deauth()
@@ -89,8 +89,7 @@ sign_in <- function(account) {
 auth_ensure <- function() {
   account <- wanted_account()
   if (!login_held(account)) sign_in(account)
-  auth$account <- account
-  invisible(account)
+  invisible(NULL)
 }
 
 
@@ -102,6 +101,20 @@ login_held <- function(account) {
   if (!gmailr::gm_has_token()) return(FALSE)
   login <- gmailr::gm_token()$auth_token
   setequal(login$params$scope, login_scopes()) && same_account(login$email, account)
+}
+
+
+#' An account as its cached login spells it, else as given
+#'
+#' gargle finds a cached login by the exact address, in the spelling Google
+#' gave, so `Me@example.com` in a setting would not find `me@example.com`.
+#' @noRd
+cached_spelling <- function(account, dir = NULL) {
+  # Caching may be off
+  if (is.null(dir)) dir <- tryCatch(auth_cache_dir(), error = function(e) "")
+  cached <- sub("^[0-9a-f]+_", "", list.files(dir, pattern = "^[0-9a-f]+_"))
+  same <- cached[tolower(cached) == tolower(account)]
+  if (account %in% same || !length(same)) account else same[1]
 }
 
 
@@ -119,13 +132,14 @@ wanted_account <- function() auth$account %||% default_account()
 
 #' Get the default account to sign in as
 #'
-#' `GMAILR_EMAIL`, which gmailr reads too, else the default sender.
+#' `GMAILR_EMAIL`, which gmailr reads too, else the address of the default
+#' sender, which may be written `Name <address>`.
 #' @return Character string.
 #' @noRd
 default_account <- function() {
   account <- Sys.getenv("GMAILR_EMAIL", unset = "")
   if (nzchar(account)) return(account)
-  default_from()
+  sub("^.*<([^<>]+)>\\s*$", "\\1", default_from())
 }
 
 
