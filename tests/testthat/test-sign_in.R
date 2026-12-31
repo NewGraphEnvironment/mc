@@ -172,6 +172,7 @@ test_that("mc_auth() with no account chooses none, whether or not it works", {
   mc_auth()
   withr::local_options(mc.from = "b@example.com")
   mc_thread_read("t1")
+  expect_equal(state$login$email, "b@example.com")
   mc_auth("c@example.com")
   mc_auth()
   expect_equal(state$login$email, "b@example.com")
