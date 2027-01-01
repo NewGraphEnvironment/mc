@@ -2,7 +2,7 @@
 
 Scans a directory tree for markdown drafts matching `pattern` and
 returns a data frame summarising their frontmatter. Turns a
-compost-style `communications/` folder into a searchable archive without
+`communications/` folder of drafts into a searchable archive without
 querying Gmail.
 
 ## Usage
@@ -24,7 +24,7 @@ mc_md_index(
 - pattern:
 
   Regex matched against filename (not path). Default `"_draft\\.md$"`
-  matches compost draft naming.
+  matches names such as `20260101_recipient_topic_draft.md`.
 
 - recursive:
 

@@ -41,7 +41,7 @@ Every link gets `target="_blank" rel="noopener noreferrer"`, so a reader
 clicking it in webmail opens a new tab rather than leaving their inbox.
 A link that already sets `target` or `rel` keeps its own value.
 
-The markdown file should follow the compost template format:
+The markdown file should follow this template format:
 
     # Email to Recipient - Topic
 
