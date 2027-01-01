@@ -19,7 +19,7 @@
 #' clicking it in webmail opens a new tab rather than leaving their inbox. A
 #' link that already sets `target` or `rel` keeps its own value.
 #'
-#' The markdown file should follow the compost template format:
+#' The markdown file should follow this template format:
 #'
 #' ```
 #' # Email to Recipient - Topic
@@ -273,7 +273,7 @@ first_paragraph <- function(lines) {
 #'
 #' Handles two header styles:
 #' - YAML frontmatter: see `split_md_header()`.
-#' - Legacy compost template header: strips everything up to and including the
+#' - Legacy template header: strips everything up to and including the
 #'   first `---\n`. A YAML header right after that `---` has something above
 #'   it, which is an error.
 #'
