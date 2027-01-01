@@ -14,7 +14,7 @@ mc_md_index(
 \item{dir}{Directory to scan. Defaults to \code{"communications"}.}
 
 \item{pattern}{Regex matched against filename (not path). Default
-\code{"_draft\\\\.md$"} matches compost draft naming.}
+\code{"_draft\\\\.md$"} matches names such as \verb{20260101_recipient_topic_draft.md}.}
 
 \item{recursive}{Logical. Recurse into subdirectories? Default \code{TRUE}.}
 }
@@ -26,8 +26,8 @@ fields (\code{to}, \code{cc}) are collapsed with \code{", "}.
 }
 \description{
 Scans a directory tree for markdown drafts matching \code{pattern} and returns
-a data frame summarising their frontmatter. Turns a compost-style
-\verb{communications/} folder into a searchable archive without querying
+a data frame summarising their frontmatter. Turns a
+\verb{communications/} folder of drafts into a searchable archive without querying
 Gmail.
 }
 \details{

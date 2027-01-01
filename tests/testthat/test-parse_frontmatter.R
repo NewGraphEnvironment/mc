@@ -4,7 +4,7 @@ test_that("strip_md_header strips YAML frontmatter block", {
   expect_equal(out, "Body here\n")
 })
 
-test_that("strip_md_header still strips legacy compost header", {
+test_that("strip_md_header still strips the legacy template header", {
   md <- "# Email to X\n**Subject:** Foo\n\n---\n\nBody here\n"
   out <- mc:::strip_md_header(md)
   expect_equal(out, "Body here\n")

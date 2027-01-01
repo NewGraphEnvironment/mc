@@ -1,8 +1,8 @@
 #' Index markdown email drafts under a directory
 #'
 #' Scans a directory tree for markdown drafts matching `pattern` and returns
-#' a data frame summarising their frontmatter. Turns a compost-style
-#' `communications/` folder into a searchable archive without querying
+#' a data frame summarising their frontmatter. Turns a
+#' `communications/` folder of drafts into a searchable archive without querying
 #' Gmail.
 #'
 #' Files without YAML frontmatter are included with `NA` for all metadata
@@ -10,7 +10,7 @@
 #'
 #' @param dir Directory to scan. Defaults to `"communications"`.
 #' @param pattern Regex matched against filename (not path). Default
-#'   `"_draft\\.md$"` matches compost draft naming.
+#'   `"_draft\\.md$"` matches names such as `20260101_recipient_topic_draft.md`.
 #' @param recursive Logical. Recurse into subdirectories? Default `TRUE`.
 #'
 #' @return A data frame with columns `path`, `date`, `to`, `cc`, `subject`,
